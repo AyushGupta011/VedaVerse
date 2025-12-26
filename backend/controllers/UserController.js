@@ -1,0 +1,411 @@
+import User from '../models/User.js';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { generateAccessToken, generateRefreshToken } from '../utils/jwt.js'
+import { OAuth2Client } from "google-auth-library";
+import { sendResetEmail, sendWelcomeEmail } from '../utils/email.js';
+import { sendResetSMS, sendWelcomeSMS } from '../utils/sendSms.js';
+
+import crypto from 'crypto';
+
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+// Register a new user
+export const registerUser = async (req, res) => {
+    
+     try {
+    const { name, email, password ,phone} = req.body;
+   
+        const existingUser = await User.findOne({ email });
+        console.log('Existing user:', existingUser);
+        if (existingUser) {
+            return res.status(400).json({ message: 'User already exists' });
+        }
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const newUser = new User({ 
+            name, 
+            email, 
+            password: hashedPassword,
+            phone,
+            wallet: 100000 // Starting balance for new users
+        });
+
+        const token=generateAccessToken(newUser._id);
+        const refreshToken=generateRefreshToken(newUser._id);
+newUser.refreshToken=refreshToken;
+
+          await newUser.save();
+          res.cookie('refreshToken', refreshToken, {
+            httpOnly: true,
+            secure:true,
+            sameSite: 'Lax',
+            maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        });
+
+ await sendWelcomeEmail(email, name);
+ await sendWelcomeSMS(phone, name);
+       return res.status(201).json({ message: 'User registered successfully', token,user:{
+            id: newUser._id,
+            name: newUser.name,
+            email: newUser.email,
+            phone: newUser.phone,
+            role: newUser.role,
+            wallet: newUser.wallet || 0
+        } });
+       
+    } catch (error) {
+       return res.status(500).json({ message: 'Server error' });
+    }
+};
+
+// Login user
+export const loginUser = async (req, res) => {
+
+     try {
+    const { email, password } = req.body;
+   
+        const user = await User.findOne({ email })
+        if (!user) {
+            return res.status(400).json({ message: 'Invalid credentials' });
+        }
+        const isMatch = await bcrypt.compare(password, user.password);
+        if (!isMatch) {
+            return res.status(400).json({ message: 'Invalid credentials' });
+        }
+
+        const token=generateAccessToken(user._id);
+        const refreshToken=generateRefreshToken(user._id);
+        user.refreshToken=refreshToken;
+      await User.updateOne(
+  { _id: user._id },
+  { $set: { refreshToken } }
+);
+
+        res.cookie('refreshToken', refreshToken, {
+            httpOnly: true,
+            secure: true,
+            sameSite: 'Lax',
+            maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        });
+        console.log("UPDATED USER:", user);
+
+       return res.status(200).json({ message: 'Login successful', token,user:{
+            id: user._id,
+            name: user.name,
+            email: user.email,
+            phone: user.phone,
+            role: user.role,
+            wallet: user.wallet
+        } });
+    }
+     catch (error) {
+       return res.status(500).json({ message: 'Server error' });
+    }
+};
+//refrshtoken
+export const refreshToken = async (req, res) => {
+    try {
+    const token = req.cookies.refreshToken;
+    if (!token) {
+        return res.status(401).json({ message: 'No refresh token provided' });
+    }
+    const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+    const user = await User.findById(decoded.id);
+    if (!user || user.refreshToken !== token) {
+        return res.status(401).json({ message: 'Invalid refresh token' });
+    }
+    const newAccessToken = generateAccessToken(user._id);
+    return res.json({ accessToken: newAccessToken });
+} catch (error) {
+   return res.status(500).json({ message: 'Server error' });
+}
+};
+
+export const googleLogin = async (req, res) => {
+    try {
+          console.log('Google login request body:', req.body);
+       const {credential}=req.body;
+       const ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: process.env.GOOGLE_CLIENT_ID,
+       });
+       const payload = ticket.getPayload();
+       
+
+       let user = await User.findOne({ email: payload.email });
+       let isNewUser = false;
+         if (!user) {
+            isNewUser = true;
+          user = new User({
+            name: payload.name,
+            email: payload.email,
+            googleId: payload.sub,
+            password:undefined,
+            wallet: 100000 // Starting balance for new users
+            });
+            await user.save();
+        }
+            const token = generateAccessToken(user._id);
+            const refreshToken = generateRefreshToken(user._id);
+            user.refreshToken = refreshToken;
+            await User.updateOne(
+  { _id: user._id },
+  { $set: { refreshToken } }
+);
+
+
+
+            res.cookie('refreshToken', refreshToken, {
+                httpOnly: true,
+                secure: true,
+                sameSite: 'Lax',
+            });
+console.log('Google login successful for user:', user.email);
+           return res.status(isNewUser ? 201 : 200).json({ message:isNewUser ? 'User registered successfully' : 'User logged in successfully', token, user:{
+            id: user._id,
+            name: user.name,
+            email: user.email,
+            phone: user.phone,
+            role: user.role,
+            wallet: user.wallet
+           }});
+            
+        }catch (error) {
+            console.error("GOOGLE LOGIN ERROR:", error); 
+           return res.status(500).json({ message: 'Google login error', error: error.message });
+        }
+};
+
+
+// Get user profile
+export const getUserProfile = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id).select('-password');
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        return res.status(200).json(user);
+    } catch (error) {
+        return res.status(500).json({ message: 'Server error' });
+    }
+};
+
+// Update user profile
+export const updateUserProfile = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        const { name, phone } = req.body;
+        if (name) user.name = name;
+        if (phone) user.phone = phone;
+
+        await user.save();
+
+        console.log("UPDATED USER PROFILE:", user);
+        return res.status(200).json({ message: 'Profile updated successfully',  user: {
+    id: user._id,
+    name: user.name,
+    phone: user.phone,
+    email: user.email
+  } });
+    } catch (error) {
+       return  res.status(500).json({ message: 'Server error' });
+    }
+};
+// Update user password
+
+
+export const sendResetCode = async (req, res) => {
+
+    try {
+  let { email, phone } = req.body;
+if (email) email = email.trim().toLowerCase();
+
+const orConditions = [];
+if (email) orConditions.push({ email });
+if (phone) orConditions.push({ phone });
+
+const user = await User.findOne({
+  $or: orConditions,
+});
+
+  if (!user) {
+    return res.json({
+      message: "If account exists, reset code has been sent",
+    });
+  }
+
+     if (user.resetPasswordExpire && user.resetPasswordExpire > Date.now()) {
+      return res.status(429).json({
+        message: "Please wait before requesting another code",
+      });
+    }
+
+  const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+
+  user.resetPasswordCode = crypto
+    .createHash("sha256")
+    .update(resetCode)
+    .digest("hex");
+
+user.resetPasswordExpire = new Date(Date.now() + 10 * 60 * 1000);
+
+
+
+    await User.updateOne(
+  { _id: user._id },
+  {
+    $set: {
+      resetPasswordCode: user.resetPasswordCode,
+      resetPasswordExpire: Date.now() + 10 * 60 * 1000
+    }
+  }
+);
+
+
+  // Send email
+if (email) {
+  sendResetEmail(email, resetCode)
+    .catch(err => console.error("❌ Email failed:", err.message));
+}
+
+if (phone) {
+  sendResetSMS(phone, resetCode)
+    .catch(err => console.error("❌ SMS failed:", err.message));
+}
+
+  res.json({
+    message: "Reset code sent successfully",
+  });
+} catch (error) {
+   return res.status(500).json({ message: 'Server error' });
+}
+};
+
+export const verifyResetCode = async (req, res) => {
+    try {
+  let { email, phone, code } = req.body;
+
+  if (!code  || (!email && !phone)) {
+      return res.status(400).json({
+        message: "Email and code are required",
+      });
+    }
+
+      if (email) email = email.trim().toLowerCase();
+  const hashedCode = crypto
+    .createHash("sha256")
+    .update(code)
+    .digest("hex");
+console.log("HASHED CODE:", hashedCode);
+
+  const query = {
+      resetPasswordCode: hashedCode,
+      resetPasswordExpire: { $gt: new Date() },
+    };
+     if (email) query.email = email;
+    if (phone) query.phone = phone;
+
+    console.log("VERIFY QUERY:", query);
+
+  const user = await User.findOne(query);
+
+  const userByEmail = await User.findOne({ email });
+
+
+
+
+  if (!user) {
+    return res.status(400).json({
+      message: "Invalid or expired reset code",
+    });
+  }
+    const resetToken = jwt.sign(
+      { id: user._id },
+      process.env.JWT_RESET_SECRET,
+      { expiresIn: "5m" }
+    );
+       user.resetPasswordCode = undefined;
+    user.resetPasswordExpire = undefined;
+  await User.updateOne(
+  { _id: user._id },
+  {
+    $unset: {
+      resetPasswordCode: "",
+      resetPasswordExpire: ""
+    }
+  }
+);
+  res.json({ message: "Code verified", resetToken });
+} catch (error) {
+      console.error("VERIFY RESET ERROR:", error);
+  return res.status(500).json({
+    message: "Server error",
+    error: error.message,
+  });
+}
+};
+export const resetPassword = async (req, res) => {
+     try {
+    const { resetToken, newPassword } = req.body;
+   const decoded = jwt.verify(resetToken, process.env.JWT_RESET_SECRET);
+    const user = await User.findById(decoded.id);
+    if (!user) {
+        return res.status(400).json({ message: 'Invalid token' });
+    }
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    user.password = hashedPassword;
+    user.resetPasswordCode = undefined;
+    user.resetPasswordExpire = undefined;
+    user.refreshToken = undefined; 
+   await User.updateOne(
+  { _id: user._id },
+  {
+    $set: { password: hashedPassword },
+    $unset: {
+      resetPasswordCode: "",
+      resetPasswordExpire: "",
+      refreshToken: ""
+    }
+  }
+);
+
+   return res.status(200).json({ message: 'Password reset successfully' });
+} catch (error) {
+   return res.status(500).json({ message: 'Server error' });
+}
+};
+
+// Add funds to user wallet
+export const addToWallet = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        const { amount } = req.body;
+        if(!amount || amount <= 0){
+            return res.status(400).json({ message: 'Invalid amount' });
+        }
+        user.wallet += amount;
+        await user.save();
+        return res.status(200).json({ message: 'Wallet updated successfully', wallet: user.wallet });
+    } catch (error) {
+        return res.status(500).json({ message: 'Server error' });
+    }
+};
+
+// Get user wallet balance
+export const getWalletBalance = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        return res.status(200).json({ wallet: user.wallet });
+    } catch (error) {
+        return res.status(500).json({ message: 'Server error' });
+    }
+};
