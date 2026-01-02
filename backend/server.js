@@ -7,9 +7,11 @@ import userRoute from "./routes/UserRoute.js";
 import { seedAstrologers } from "./data/astrologersData.js";
 import AstrologerRoute from "./routes/AstrologerRoute.js";
 import ChatRoute from "./routes/ChatRoute.js";
-
+import PaymentRoute from "./routes/PaymentRoute.js";
+import multer from "multer";
 import http from "http";
 import {Server} from "socket.io";
+import path from "path";
 dotenv.config();
 // connectDb();
 // seedAstrologers();
@@ -21,7 +23,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
-    methods: ['GET', 'POST']
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
   }
 });
 
@@ -36,6 +38,10 @@ app.use(cors(
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({extended:true}));
+
+// Serve static files from uploads directory
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
 
@@ -63,7 +69,8 @@ app.set('io', io);
 
 app.use("/api/auth",userRoute);
 app.use("/astrologers",AstrologerRoute);
-app.use("/chat",ChatRoute)
+app.use("/chat",ChatRoute);
+app.use("/api/payments",PaymentRoute);
 
 app.get("/",(req,res)=>{
 

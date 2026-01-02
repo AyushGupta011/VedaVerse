@@ -22,10 +22,52 @@ const ChatInterface = () => {
   const [sessionDuration, setSessionDuration] = useState(0);
   const [estimatedCost, setEstimatedCost] = useState(0);
   const [showEndChatModal, setShowEndChatModal] = useState(false);
+  const [showRatingModal, setShowRatingModal] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [reviewText, setReviewText] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const quickSuggestions = [
+    'Can you check my career growth this year?',
+    'What do you see about my love life?',
+    'Any remedies for health and stress?',
+    'When is a good time to change jobs?',
+    'How will my finances look in the next 6 months?',
+    'Do you need my birth details to proceed?'
+  ];
+
+  const splitAstroMessage = (text) => {
+    if (!text) return [];
+    const cleaned = text.replace(/\r\n/g, '\n');
+    const sentences = cleaned
+      .split(/(?<=[.!?])\s+|\n+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const maxLen = 140;
+    const chunks = [];
+
+    sentences.forEach((sentence) => {
+      if (sentence.length <= maxLen) {
+        chunks.push(sentence);
+      } else {
+        for (let i = 0; i < sentence.length; i += maxLen) {
+          chunks.push(sentence.slice(i, i + maxLen));
+        }
+      }
+    });
+
+    return chunks.length ? chunks : [text];
+  };
   
   const socketRef = useRef();
   const messagesEndRef = useRef();
+  const messagesContainerRef = useRef();
   const durationIntervalRef = useRef();
+  const astroTimeoutsRef = useRef([]);
+  const autoEndTriggeredRef = useRef(false);
+  const [autoScroll, setAutoScroll] = useState(true);
 
   useEffect(() => {
     initializeChat();
@@ -39,19 +81,22 @@ const ChatInterface = () => {
       if (durationIntervalRef.current) {
         clearInterval(durationIntervalRef.current);
       }
+      astroTimeoutsRef.current.forEach((t) => clearTimeout(t));
+      astroTimeoutsRef.current = [];
     };
   }, [chatId]);
 
   // Recalculate cost when astrologer data loads
   useEffect(() => {
     if (astrologer?.pricePerMinute && sessionDuration > 0) {
-      const cost = Math.ceil(sessionDuration / 60) * astrologer.pricePerMinute;
+      const cost = Math.ceil(sessionDuration / 60) * astrologer.pricePerMinute; 
       setEstimatedCost(cost);
     }
   }, [astrologer, sessionDuration]);
 
   const initializeChat = async () => {
     setIsLoading(true);
+    autoEndTriggeredRef.current = false;
     
     try {
       // Disconnect old socket if exists
@@ -137,31 +182,69 @@ const ChatInterface = () => {
   };
 
   const handleNewMessage = (data) => {
-  if (data.sender === 'user' && data.isEcho) return;
+    if (data.sender === 'user' && data.isEcho) return;
 
-    setMessages(prev => {
-      // Check if message already exists (prevent duplicates)
-      const messageExists = prev.some(msg => 
-        msg.sender === data.sender && 
+    const segments = data.sender === 'astrologer' ? splitAstroMessage(data.message) : [data.message];
+
+    const base = {
+      sender: data.sender,
+      timestamp: new Date(data.timestamp || Date.now()),
+      astrologerName: data.astrologerName,
+      astrologerImage: data.astrologerImage,
+    };
+
+    // Avoid duplicate echoes for same payload
+    const isDuplicate = messages.some(
+      (msg) =>
+        msg.sender === data.sender &&
         msg.message === data.message &&
         Math.abs(new Date(msg.timestamp) - new Date(data.timestamp)) < 1000
-      );
-      
-      if (messageExists) {
-        return prev; // Don't add duplicate
-      }
-      
-      return [...prev, {
-        _id: Date.now().toString(),
-        sender: data.sender,
-        message: data.message,
-        timestamp: new Date(data.timestamp || Date.now()),
-        astrologerName: data.astrologerName,
-        astrologerImage: data.astrologerImage
-      }];
+    );
+    if (isDuplicate) return;
+
+    if (data.sender !== 'astrologer') {
+      setMessages((prev) => [
+        ...prev,
+        {
+          ...base,
+          _id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+          message: data.message,
+          delayMs: 0,
+        },
+      ]);
+      setIsTyping(false);
+      if (autoScroll) scrollToBottom();
+      return;
+    }
+
+    // Stagger astrologer segments so they appear one-by-one with spacing
+    astroTimeoutsRef.current.forEach((t) => clearTimeout(t));
+    astroTimeoutsRef.current = [];
+
+    let cumulativeDelay = 0;
+    const interGap = 1500; // wait after a chunk is shown before next one starts
+
+    segments.forEach((segment, idx) => {
+      const delay = cumulativeDelay;
+      cumulativeDelay += interGap;
+
+      const timeoutId = setTimeout(() => {
+        setMessages((prev) => [
+          ...prev,
+          {
+            ...base,
+            _id: `${Date.now()}-${idx}-${Math.random().toString(16).slice(2)}`,
+            message: segment,
+            delayMs: 1, // show instantly once scheduled
+          },
+        ]);
+        if (autoScroll) scrollToBottom();
+      }, delay);
+
+      astroTimeoutsRef.current.push(timeoutId);
     });
+
     setIsTyping(false);
-    scrollToBottom();
   };
 
   // const handleTyping = () => {
@@ -184,8 +267,11 @@ const ChatInterface = () => {
     if (durationIntervalRef.current) {
       clearInterval(durationIntervalRef.current);
     }
+    autoEndTriggeredRef.current = true;
     toast.info(data.message || 'Chat session has ended.');
-    navigate('/chat');
+    setChatSession(prev => prev ? { ...prev, status: 'ended' } : prev);
+    setShowEndChatModal(false);
+    setShowRatingModal(true);
   };
 
   const sendMessage = async () => {
@@ -204,7 +290,9 @@ const ChatInterface = () => {
     };
     
     setMessages(prev => [...prev, tempMessage]);
-    scrollToBottom();
+      if (autoScroll) scrollToBottom();
+
+    setShowSuggestions(false);
     
     // Emit typing indicator
     socketRef.current.emit('typing', { chatId: chatSession._id });
@@ -245,13 +333,36 @@ const ChatInterface = () => {
       
       setShowEndChatModal(false);
       toast.success(`Chat ended! Duration: ${duration} min | Cost: ₹${totalCost} | Wallet: ₹${wallet}`);
-      
-      // Navigate back and refresh chat history
-      navigate('/chat', { replace: true });
+      autoEndTriggeredRef.current = true;
+      setChatSession(prev => prev ? { ...prev, status: 'ended' } : prev);
+      setShowRatingModal(true);
     } catch (error) {
       console.error('Error ending chat:', error);
       toast.error(error.response?.data?.message || 'Failed to end chat session.');
       setShowEndChatModal(false);
+    }
+  };
+
+  const handleAutoEnd = async () => {
+    if (!chatSession?._id) return;
+    try {
+      const response = await chatAPI.endChat(chatSession._id);
+      if (durationIntervalRef.current) {
+        clearInterval(durationIntervalRef.current);
+      }
+
+      const { duration, totalCost, wallet } = response.data;
+      if (wallet !== undefined) {
+        updateProfile({ wallet });
+      }
+
+      toast.error(`Chat ended automatically due to insufficient wallet balance. Duration: ${duration} min | Cost: ₹${totalCost}`);
+      autoEndTriggeredRef.current = true;
+      setChatSession(prev => prev ? { ...prev, status: 'ended' } : prev);
+      setShowRatingModal(true);
+    } catch (error) {
+      console.error('Auto end chat failed:', error);
+      toast.error('Chat ended due to low wallet, but we could not confirm with the server.');
     }
   };
 
@@ -261,19 +372,72 @@ const ChatInterface = () => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = (instant = false) => {
+    messagesEndRef.current?.scrollIntoView({ behavior: instant ? 'auto' : 'smooth' });
+  };
+
+  const submitReview = async () => {
+    if (!chatSession?._id) {
+      navigate('/chat', { replace: true });
+      return;
+    }
+
+    try {
+      setIsSubmittingReview(true);
+      const response = await chatAPI.review(chatSession._id, {
+        rating,
+        comment: reviewText.trim() || undefined,
+      });
+
+      const updatedRating = response?.data?.astrologer?.rating;
+      if (updatedRating && astrologer) {
+        setAstrologer((prev) => (prev ? { ...prev, rating: updatedRating } : prev));
+      }
+
+      toast.success('Thanks for rating your astrologer!');
+      setShowRatingModal(false);
+      navigate('/chat', { replace: true });
+    } catch (error) {
+      console.error('Error submitting review:', error);
+      toast.error(error.response?.data?.message || 'Failed to submit rating. Please try again.');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
+  const handleScroll = () => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const threshold = 80;
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    setAutoScroll(distanceFromBottom <= threshold);
   };
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    if (autoScroll) {
+      scrollToBottom();
+    }
+  }, [messages, autoScroll]);
+
+  // Auto-end chat when wallet can no longer cover the estimated cost
+  useEffect(() => {
+    if (!chatSession || chatSession.status !== 'active') return;
+    if (autoEndTriggeredRef.current) return;
+
+    const walletBalance = typeof user?.wallet === 'number' ? user.wallet : null;
+    if (walletBalance === null) return;
+
+    if (estimatedCost >= walletBalance) {
+      autoEndTriggeredRef.current = true;
+      handleAutoEnd();
+    }
+  }, [estimatedCost, user?.wallet, chatSession]);
 
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-screen bg-gray-50">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-yellow-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-16 h-16 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading chat session...</p>
         </div>
       </div>
@@ -319,6 +483,7 @@ const ChatInterface = () => {
                   <img
                     src={astrologer.profileImage}
                     alt={astrologer.name}
+                    loading="lazy"
                     className="w-16 h-16 rounded-full object-cover border-2 border-yellow-500"
                   />
                   <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${astrologer.isOnline ? 'bg-green-500' : 'bg-red-500'}`} />
@@ -384,20 +549,20 @@ const ChatInterface = () => {
           <div className="space-y-3">
             <button
               onClick={() => setShowEndChatModal(true)}
-              className="w-full py-3 bg-red-500 hover:bg-red-600 text-white rounded-lg font-medium transition-colors"
+              className="w-full py-3 bg-red-500 hover:bg-red-600 text-white rounded-lg font-semibold transition-colors"
             >
               End Chat Session
             </button>
             <div className="flex space-x-3">
               <button
-                className="flex-1 py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition-colors flex items-center justify-center space-x-2"
+                className="flex-1 py-3 bg-amber-500 hover:bg-amber-600 text-black rounded-lg font-semibold transition-colors flex items-center justify-center space-x-2 shadow-amber-500/30 shadow-sm"
                 disabled={!astrologer?.isOnline}
               >
                 <Phone className="w-4 h-4" />
                 <span>Call</span>
               </button>
               <button
-                className="flex-1 py-3 bg-purple-500 hover:bg-purple-600 text-white rounded-lg font-medium transition-colors flex items-center justify-center space-x-2"
+                className="flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-amber-100 rounded-lg font-semibold transition-colors flex items-center justify-center space-x-2"
                 disabled={!astrologer?.isOnline}
               >
                 <Video className="w-4 h-4" />
@@ -426,6 +591,7 @@ const ChatInterface = () => {
                 <img
                   src={astrologer.profileImage}
                   alt={astrologer.name}
+                  loading="lazy"
                   className="w-10 h-10 rounded-full object-cover"
                 />
                 <div>
@@ -449,7 +615,7 @@ const ChatInterface = () => {
               </div>
               <div className="text-right">
                 <div className="text-sm text-gray-600">Estimated</div>
-                <div className="font-bold text-yellow-600">₹{estimatedCost}</div>
+                <div className="font-bold text-amber-600">₹{estimatedCost}</div>
               </div>
             </div>
             <button className="text-gray-500 hover:text-gray-700">
@@ -459,7 +625,11 @@ const ChatInterface = () => {
         </div>
 
         {/* Messages Container */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-6 bg-gradient-to-b from-gray-50 to-gray-100">
+        <div
+          ref={messagesContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto p-4 md:p-6 bg-gradient-to-b from-slate-50 to-slate-100"
+        >
           <div className="max-w-3xl mx-auto">
             <AnimatePresence>
                   {messages.map((message, index) => {
@@ -472,6 +642,7 @@ const ChatInterface = () => {
                     message={message}
                     isUser={message.sender === 'user'}
                     astrologer={derivedAstrologer}
+                    user={user}
                     isSending={message.isSending}
                   />
                 );
@@ -515,20 +686,44 @@ const ChatInterface = () => {
                   value={inputMessage}
                   onChange={(e) => setInputMessage(e.target.value)}
                   onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 120)}
                   placeholder="Type your message here..."
-                  className="w-full px-4 py-3 pr-12 bg-gray-50 border border-gray-200 rounded-full focus:outline-none focus:border-yellow-500 focus:ring-2 focus:ring-yellow-200"
+                  className="w-full px-4 py-3 pr-12 bg-slate-50 border border-slate-200 rounded-full focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200"
                   disabled={chatSession.status !== 'active'}
                 />
                 <button className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700">
                   <Smile className="w-5 h-5" />
                 </button>
+
+                {/* Quick suggestions */}
+                {showSuggestions && chatSession.status === 'active' && (
+                  <div className="absolute left-0 right-0 mt-2 bg-white border border-gray-200 rounded-2xl shadow-lg p-3 z-10">
+                    <p className="text-xs text-gray-500 mb-2 px-1">Quick suggestions</p>
+                    <div className="flex flex-wrap gap-2">
+                      {quickSuggestions.map((text, idx) => (
+                        <button
+                          key={idx}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setInputMessage(text);
+                            setShowSuggestions(false);
+                          }}
+                          className="px-3 py-2 rounded-full bg-amber-50 text-amber-800 text-sm font-semibold hover:bg-amber-100 border border-amber-100 transition-colors"
+                        >
+                          {text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
               <button
                 onClick={sendMessage}
                 disabled={!inputMessage.trim() || chatSession.status !== 'active'}
-                className={`p-3 rounded-full transition-all ${
+                className={`p-3 rounded-full transition-all font-semibold shadow-sm ${
                   inputMessage.trim() && chatSession.status === 'active'
-                    ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
+                    ? 'bg-amber-500 hover:bg-amber-600 text-black shadow-amber-500/30 hover:-translate-y-0.5'
                     : 'bg-gray-100 text-gray-400 cursor-not-allowed'
                 }`}
               >
@@ -587,6 +782,79 @@ const ChatInterface = () => {
                     Yes, End Chat
                   </button>
                 </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Rating Modal */}
+      <AnimatePresence>
+        {showRatingModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.95, y: 10 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 10 }}
+              className="bg-white rounded-2xl shadow-2xl p-8 max-w-lg w-full mx-4"
+            >
+              <div className="text-center mb-6">
+                <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-amber-100 mb-4">
+                  <Star className="h-8 w-8 text-amber-500" />
+                </div>
+                <h3 className="text-2xl font-bold text-gray-900 mb-2">Rate your astrologer</h3>
+                <p className="text-gray-600">Help us improve by sharing your experience for this session.</p>
+              </div>
+
+              <div className="flex items-center justify-center gap-3 mb-6">
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <button
+                    key={value}
+                    onClick={() => setRating(value)}
+                    className={`p-2 rounded-full transition-transform ${
+                      rating >= value ? 'text-amber-500' : 'text-gray-300'
+                    } ${rating === value ? 'scale-110' : ''}`}
+                    aria-label={`Rate ${value} star${value > 1 ? 's' : ''}`}
+                  >
+                    <Star className="w-8 h-8 fill-current" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Share feedback (optional)</label>
+                <textarea
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                  rows={4}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-amber-200 focus:border-amber-400"
+                  placeholder="What went well? What can be improved?"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => {
+                    setShowRatingModal(false);
+                    navigate('/chat', { replace: true });
+                  }}
+                  className="flex-1 px-6 py-3 border border-gray-300 rounded-xl font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                  disabled={isSubmittingReview}
+                >
+                  Skip
+                </button>
+                <button
+                  onClick={submitReview}
+                  disabled={isSubmittingReview}
+                  className="flex-1 px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl font-semibold hover:from-amber-600 hover:to-orange-600 transition-all shadow-lg hover:shadow-xl disabled:opacity-70 disabled:cursor-not-allowed"
+                >
+                  {isSubmittingReview ? 'Submitting...' : 'Submit rating'}
+                </button>
               </div>
             </motion.div>
           </motion.div>

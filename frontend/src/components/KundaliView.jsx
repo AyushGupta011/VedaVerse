@@ -146,7 +146,7 @@ const KundliChart = ({ kundliData }) => {
             position={[x, 0, z]}
             rotation={[0, -house.angle + Math.PI, 0]}
             fontSize={0.2}
-            color="#74B9FF"
+            color="#fbbf24"
             anchorX="center"
             anchorY="middle"
           >

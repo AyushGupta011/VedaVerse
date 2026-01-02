@@ -12,6 +12,7 @@ import Footer from './components/common/Footer';
 // Pages
 import Home from './pages/Home';
 import Astrologers from './pages/Astrologers';
+
 import Chat from './pages/Chat';
 import Kundli from './pages/Kundali';
 import Profile from './pages/Profile';

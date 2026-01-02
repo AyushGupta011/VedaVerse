@@ -7,6 +7,7 @@ import { sendResetEmail, sendWelcomeEmail } from '../utils/email.js';
 import { sendResetSMS, sendWelcomeSMS } from '../utils/sendSms.js';
 
 import crypto from 'crypto';
+import { profile } from 'console';
 
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -37,7 +38,7 @@ newUser.refreshToken=refreshToken;
           await newUser.save();
           res.cookie('refreshToken', refreshToken, {
             httpOnly: true,
-            secure:true,
+            secure: false,
             sameSite: 'Lax',
             maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
         });
@@ -83,7 +84,7 @@ export const loginUser = async (req, res) => {
 
         res.cookie('refreshToken', refreshToken, {
             httpOnly: true,
-            secure: true,
+            secure: false,
             sameSite: 'Lax',
             maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
         });
@@ -141,10 +142,15 @@ export const googleLogin = async (req, res) => {
             email: payload.email,
             googleId: payload.sub,
             password:undefined,
+            profileImage: payload.picture,
             wallet: 100000 // Starting balance for new users
             });
             await user.save();
-        }
+        } else if (!user.profileImage && payload.picture) {
+      // ✅ fill image for old users
+      user.profileImage = payload.picture;
+      await user.save();
+    }
             const token = generateAccessToken(user._id);
             const refreshToken = generateRefreshToken(user._id);
             user.refreshToken = refreshToken;
@@ -157,7 +163,7 @@ export const googleLogin = async (req, res) => {
 
             res.cookie('refreshToken', refreshToken, {
                 httpOnly: true,
-                secure: true,
+                secure: false,
                 sameSite: 'Lax',
             });
 console.log('Google login successful for user:', user.email);
@@ -167,7 +173,8 @@ console.log('Google login successful for user:', user.email);
             email: user.email,
             phone: user.phone,
             role: user.role,
-            wallet: user.wallet
+            wallet: user.wallet,
+             profileImage: user.profileImage 
            }});
             
         }catch (error) {
@@ -193,25 +200,44 @@ export const getUserProfile = async (req, res) => {
 // Update user profile
 export const updateUserProfile = async (req, res) => {
     try {
+     
+        if (!req.user || !req.user.id) {
+            return res.status(401).json({ message: "Unauthorized" });
+        }
+
         const user = await User.findById(req.user.id);
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
+        
         const { name, phone } = req.body;
         if (name) user.name = name;
         if (phone) user.phone = phone;
 
-        await user.save();
+        // Handle profile image upload
+        // CloudinaryStorage uses req.file.path for the secure URL
+        if (req.file) {
+            user.profileImage = req.file.path;
+            console.log("Profile image updated to:", user.profileImage);
+        }
 
-        console.log("UPDATED USER PROFILE:", user);
-        return res.status(200).json({ message: 'Profile updated successfully',  user: {
-    id: user._id,
-    name: user.name,
-    phone: user.phone,
-    email: user.email
-  } });
+        await user.save();
+        console.log("Profile updated successfully");
+        
+        return res.status(200).json({ 
+            message: 'Profile updated successfully', 
+            user: {
+                id: user._id,
+                name: user.name,
+                phone: user.phone,
+                email: user.email,
+                profileImage: user.profileImage,
+                wallet: user.wallet
+            } 
+        });
     } catch (error) {
-       return  res.status(500).json({ message: 'Server error' });
+        console.error("Profile update error:", error);
+        return res.status(500).json({ message: 'Server error', error: error.message });
     }
 };
 // Update user password

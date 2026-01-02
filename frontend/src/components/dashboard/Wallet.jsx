@@ -22,8 +22,9 @@ const Wallet = () => {
   const fetchWalletData = async () => {
     setIsLoading(true);
     try {
-      const [balanceRes] = await Promise.all([
-        paymentsAPI.getWallet()
+      const [balanceRes, transactionsRes] = await Promise.all([
+        paymentsAPI.getWallet(),
+        paymentsAPI.getTransactions({ limit: 50 })
       ]);
       
       const walletBalance = balanceRes.data.wallet || 0;
@@ -32,19 +33,23 @@ const Wallet = () => {
       // Update user context with fetched wallet balance
       updateProfile({ wallet: walletBalance });
       
-      // Fetch real transactions from backend
-      // For now, use mock data
-      setTransactions([
-        { id: 1, type: 'credit', amount: 1000, description: 'Wallet Top-up', date: '2024-01-15', status: 'success', reference: 'TXN12345' },
-        { id: 2, type: 'debit', amount: 250, description: 'Chat with Pandit Rajesh', date: '2024-01-14', status: 'success', reference: 'CHAT5678' },
-        { id: 3, type: 'debit', amount: 180, description: 'Video call with Dr. Priya', date: '2024-01-13', status: 'success', reference: 'VIDEO9123' },
-        { id: 4, type: 'credit', amount: 500, description: 'Referral Bonus', date: '2024-01-12', status: 'success', reference: 'BONUS4567' },
-        { id: 5, type: 'debit', amount: 320, description: 'Kundli Analysis', date: '2024-01-10', status: 'success', reference: 'KUNDLI8901' },
-        { id: 6, type: 'credit', amount: 2000, description: 'Wallet Top-up', date: '2024-01-08', status: 'success', reference: 'TXN23456' },
-      ]);
+      // Set real transactions from backend
+      if (transactionsRes.data.success && transactionsRes.data.transactions) {
+        const formattedTransactions = transactionsRes.data.transactions.map(txn => ({
+          id: txn._id,
+          type: txn.type,
+          amount: txn.amount,
+          description: txn.description,
+          date: txn.createdAt,
+          status: txn.status,
+          reference: txn.reference
+        }));
+        setTransactions(formattedTransactions);
+      }
       
     } catch (error) {
       console.error('Error fetching wallet data:', error);
+      toast.error('Failed to load wallet data');
     } finally {
       setIsLoading(false);
     }
@@ -56,36 +61,80 @@ const Wallet = () => {
       return;
     }
 
+    const amountValue = parseFloat(amount);
+
     setIsProcessing(true);
     try {
-      const response = await paymentsAPI.addToWallet(parseFloat(amount));
-      const newWalletBalance = response.data.wallet;
-      setBalance(newWalletBalance);
+      // Create Razorpay order
+      const orderResponse = await paymentsAPI.createOrder(amountValue);
       
-      // Update user context with new wallet balance
-      updateProfile({ wallet: newWalletBalance });
-      
-      // Add new transaction to list
-      const newTransaction = {
-        id: transactions.length + 1,
-        type: 'credit',
-        amount: parseFloat(amount),
+      if (!orderResponse.data.success) {
+        throw new Error('Failed to create payment order');
+      }
+
+      const { order, transactionId, key } = orderResponse.data;
+
+      // Initialize Razorpay checkout
+      const options = {
+        key: key,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'VedaVerse',
         description: 'Wallet Top-up',
-        date: new Date().toISOString().split('T')[0],
-        status: 'success',
-        reference: `TXN${Date.now().toString().slice(-6)}`
+        order_id: order.id,
+        handler: async function (response) {
+          try {
+            // Verify payment on backend
+            const verifyResponse = await paymentsAPI.verifyPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              transactionId: transactionId
+            });
+
+            if (verifyResponse.data.success) {
+              const newWalletBalance = verifyResponse.data.wallet;
+              setBalance(newWalletBalance);
+              updateProfile({ wallet: newWalletBalance });
+              
+              // Refresh transactions
+              await fetchWalletData();
+              
+              setShowAddMoney(false);
+              setAmount('');
+              toast.success(`Successfully added ₹${amountValue} to your wallet!`);
+            } else {
+              toast.error('Payment verification failed');
+            }
+          } catch (error) {
+            console.error('Payment verification error:', error);
+            toast.error('Payment verification failed. Please contact support.');
+          } finally {
+            setIsProcessing(false);
+          }
+        },
+        prefill: {
+          name: user?.name || '',
+          email: user?.email || '',
+          contact: user?.phone || ''
+        },
+        theme: {
+          color: '#F59E0B'
+        },
+        modal: {
+          ondismiss: function() {
+            setIsProcessing(false);
+            toast.error('Payment cancelled');
+          }
+        }
       };
-      
-      setTransactions([newTransaction, ...transactions]);
-      setShowAddMoney(false);
-      setAmount('');
-      
-      // Show success message
-      toast.success(`Successfully added ₹${amount} to your wallet!`);
+
+      const razorpay = new window.Razorpay(options);
+      razorpay.open();
+
     } catch (error) {
       console.error('Error adding money:', error);
-      toast.error('Failed to add money. Please try again.');
-    } finally {
+      toast.error('Failed to initiate payment. Please try again.');
       setIsProcessing(false);
     }
   };

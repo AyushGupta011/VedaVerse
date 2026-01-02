@@ -172,40 +172,40 @@ const KundliView = () => {
             <div className="space-y-4">
               <div className="flex justify-between items-center pb-3 border-b border-gray-100">
                 <span className="text-gray-600">Sun Sign</span>
-                <span className="font-bold text-yellow-700">{kundliData.sunSign}</span>
+                <span className="font-bold text-amber-700">{kundliData.sunSign}</span>
               </div>
               <div className="flex justify-between items-center pb-3 border-b border-gray-100">
                 <span className="text-gray-600">Moon Sign</span>
-                <span className="font-bold text-gray-700">{kundliData.moonSign}</span>
+                <span className="font-bold text-slate-800">{kundliData.moonSign}</span>
               </div>
               <div className="flex justify-between items-center pb-3 border-b border-gray-100">
                 <span className="text-gray-600">Ascendant</span>
-                <span className="font-bold text-blue-700">{kundliData.ascendant}</span>
+                <span className="font-bold text-amber-700">{kundliData.ascendant}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-600">Nakshatra</span>
-                <span className="font-bold text-purple-700">{kundliData.nakshatra}</span>
+                <span className="font-bold text-amber-700">{kundliData.nakshatra}</span>
               </div>
             </div>
           </div>
 
           {/* Current Dasha */}
-          <div className="bg-white rounded-xl shadow-lg p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-4">Current Period (Dasha)</h3>
-            <div className="bg-yellow-50 rounded-lg p-4">
-              <div className="text-center">
-                <div className="text-2xl font-bold text-yellow-700 mb-2">
-                  {kundliData.currentDasha.mahadasha} Mahadasha
-                </div>
-                <div className="text-lg text-gray-700 mb-1">
-                  {kundliData.currentDasha.antardasha} Antardasha
-                </div>
-                <div className="text-sm text-gray-500">
-                  Ends: {new Date(kundliData.currentDasha.endDate).toLocaleDateString('en-IN')}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h3 className="text-lg font-bold text-gray-800 mb-4">Current Period (Dasha)</h3>
+              <div className="bg-amber-50 rounded-lg p-4 border border-amber-100">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-amber-700 mb-2">
+                    {kundliData.currentDasha.mahadasha} Mahadasha
+                  </div>
+                  <div className="text-lg text-slate-800 mb-1">
+                    {kundliData.currentDasha.antardasha} Antardasha
+                  </div>
+                  <div className="text-sm text-gray-600">
+                    Ends: {new Date(kundliData.currentDasha.endDate).toLocaleDateString('en-IN')}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
           {/* Yogas & Doshas */}
           <div className="bg-white rounded-xl shadow-lg p-6">
@@ -247,16 +247,16 @@ const KundliView = () => {
           </div>
 
           {/* Remedies */}
-          {kundliData.remedies.length > 0 && (
+            {kundliData.remedies.length > 0 && (
             <div className="bg-white rounded-xl shadow-lg p-6">
               <h3 className="text-lg font-bold text-gray-800 mb-4">Suggested Remedies</h3>
               <div className="space-y-4">
                 {kundliData.remedies.map((remedy, idx) => (
-                  <div key={idx} className="bg-blue-50 rounded-lg p-4">
-                    <h5 className="font-medium text-blue-800 mb-2">{remedy.dosha || remedy.planet}</h5>
+                  <div key={idx} className="bg-amber-50 rounded-lg p-4 border border-amber-100">
+                    <h5 className="font-medium text-amber-800 mb-2">{remedy.dosha || remedy.planet}</h5>
                     <ul className="space-y-1">
                       {remedy.remedies.map((r, i) => (
-                        <li key={i} className="text-sm text-blue-700 flex items-start">
+                        <li key={i} className="text-sm text-amber-800 flex items-start">
                           <span className="mr-2">•</span>
                           {r}
                         </li>

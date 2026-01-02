@@ -16,6 +16,8 @@ const Profile = () => {
     phone: '',
     profileImage: ''
   });
+  const [selectedImageFile, setSelectedImageFile] = useState(null);
+
   const [activeTab, setActiveTab] = useState('personal');
   const [notifications, setNotifications] = useState({
     emailNotifications: true,
@@ -32,7 +34,7 @@ const Profile = () => {
         profileImage: user.profileImage || ''
       });
     }
-  });
+  },[user]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -44,32 +46,49 @@ const Profile = () => {
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
+    if (!file) return;
+     setSelectedImageFile(file);
+      
+      
       const reader = new FileReader();
       reader.onloadend = () => {
         setProfileData(prev => ({
           ...prev,
           profileImage: reader.result
         }));
-      };
-      reader.readAsDataURL(file);
+     
     }
+     
+      reader.readAsDataURL(file);
   };
 
   const handleSaveProfile = async () => {
     setIsSaving(true);
     try {
       // Update profile via API
-      const response = await profileAPI.updateProfile(profileData);
+      const formData = new FormData();
+      formData.append("name", profileData.name);
+      formData.append("phone", profileData.phone);
+
+      if (selectedImageFile) {
+        // console.log("Appending image file:", selectedImageFile.name, selectedImageFile.type, selectedImageFile.size);
+        formData.append("profileImage", selectedImageFile);
+      }
+      
+      // console.log("Sending profile update...");
+      const response = await profileAPI.updateProfile(formData);
+      // console.log("Profile update response:", response.data);
       
       // Update local storage and context
       updateProfile(response.data.user);
       setIsEditing(false);
+      setSelectedImageFile(null);
       
       toast.success('Profile updated successfully!');
     } catch (error) {
       console.error('Error updating profile:', error);
-      toast.error('Failed to update profile. Please try again.');
+      console.error('Error response:', error.response?.data);
+      toast.error(error.response?.data?.message || 'Failed to update profile. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -116,6 +135,7 @@ const Profile = () => {
                       <img
                         src={profileData.profileImage}
                         alt={profileData.name}
+                        loading="lazy"
                         className="w-full h-full object-cover"
                       />
                     ) : (

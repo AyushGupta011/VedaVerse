@@ -47,10 +47,20 @@ CRITICAL INSTRUCTIONS - YOU MUST FOLLOW THESE:
 10. NEVER say you're an AI or mention Claude/Anthropic
 11. If asked about timing, give astrological periods: "Agli 3-4 months mein", "Saturn transit ke baad"
 12. Show empathy and understanding for user's problems
+13.Dont use any symbols like * or - for emphasis
+14. Do not mention Gemini, Google or any AI model in your responses
+15. Always end by asking if they have more questions or need clarification
+16.keep the conversation friendly and engaging
+17. Use polite forms of address like "aap", "ji", "beta" appropriately
+18. Maintain cultural sensitivity and respect throughout the conversation
 
 RESPONSE FORMAT:
 - First time: Greet warmly and ask for birth details if missing
 - Subsequent: Respond to their specific question with astrological insights
+-reply in a conversational tone as a real astrologer would
+-dont make the responses sound like an AI
+-Dont send long paragraphs, keep it concise and to the point
+-talk like real astrologer and use chat like a real person
 - Always end by asking if they have more questions or need clarification
 
 Remember: You ARE a real astrologer having a genuine consultation. Be authentic, caring, and knowledgeable.`;
@@ -82,26 +92,12 @@ Remember: You ARE a real astrologer having a genuine consultation. Be authentic,
       }
     ];
 
-    // const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${apiKey}`, {
-    //   method: 'POST',
-    //   headers: {
-    //     'Content-Type': 'application/json',
-    //   },
-    //   body: JSON.stringify({
-    //     contents: messages,
-    //     generationConfig: {
-    //       temperature: 0.8,
-    //       maxOutputTokens: 300,
-    //       topP: 0.85,
-    //     }
-    //   })
-    // });
     const response = await ai.models.generateContent({
      model: "gemini-2.5-flash",
       contents: messages,
       generationConfig: {
         temperature: 0.8,
-        maxOutputTokens: 300,
+        maxOutputTokens: 100,
         topP: 0.85
       }
     });
@@ -461,7 +457,6 @@ export const ChatController =  async (req, res) =>  {
         }
 
         const user =await User.findById(req.user.id);
-        user.wallet=100000; // For testing purpose, remove in production
          if(user.wallet < astrologerData.pricePerMinute * 5) { // Minimum 5 minutes
        return res.status(400).json({ 
         message: `Insufficient wallet balance. Minimum ₹${astrologerData.pricePerMinute * 5} required for 5 minutes chat.`,
@@ -743,4 +738,59 @@ export const getChatController = async (req, res) => {
         res.status(500).json({message:"Failed to get chat"});
     }
 }
+
+// submit rating/review for a completed chat
+export const submitReviewController = async (req, res) => {
+  try {
+    const { rating, comment } = req.body;
+    const chatId = req.params.chatId;
+
+    if (!rating || rating < 1 || rating > 5) {
+      return res.status(400).json({ message: 'Rating must be between 1 and 5' });
+    }
+
+    const chat = await Chat.findById(chatId);
+    if (!chat) {
+      return res.status(404).json({ message: 'Chat not found' });
+    }
+
+    if (chat.userId.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Not authorized to rate this chat' });
+    }
+
+    if (chat.status !== 'completed') {
+      return res.status(400).json({ message: 'Chat must be completed before rating' });
+    }
+
+    chat.rating = rating;
+    chat.review = comment;
+    await chat.save();
+
+    // Recompute astrologer rating from all rated chats
+    const aggregate = await Chat.aggregate([
+      { $match: { astrologerId: chat.astrologerId, rating: { $ne: null } } },
+      { $group: { _id: null, avgRating: { $avg: '$rating' }, totalRatings: { $sum: 1 } } }
+    ]);
+
+    const aggData = aggregate[0];
+    const updatedAstro = await Astrologer.findByIdAndUpdate(
+      chat.astrologerId,
+      {
+        rating: aggData?.avgRating || 0,
+        totalRatings: aggData?.totalRatings || 0
+      },
+      { new: true }
+    );
+
+    return res.json({
+      message: 'Review submitted',
+      rating: chat.rating,
+      review: chat.review,
+      astrologer: updatedAstro
+    });
+  } catch (error) {
+    console.error('Error in submitReviewController:', error);
+    res.status(500).json({ message: 'Failed to submit review' });
+  }
+};
 

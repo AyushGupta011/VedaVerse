@@ -232,6 +232,7 @@ useEffect(() => {
               <img 
                 src={astrologer.profileImage} 
                 alt={astrologer.name}
+                loading="lazy"
                 className="w-12 h-12 rounded-full object-cover border-2 border-yellow-500"
               />
               <div>
@@ -309,6 +310,7 @@ useEffect(() => {
             <img 
               src={astrologer?.profileImage} 
               alt={astrologer?.name}
+              loading="lazy"
               className="w-10 h-10 rounded-full object-cover"
             />
             <div>
@@ -341,6 +343,7 @@ useEffect(() => {
                     <img 
                       src={msg.astrologerImage || astrologer?.profileImage} 
                       alt={msg.astrologerName || astrologer?.name}
+                      loading="lazy"
                       className="w-6 h-6 rounded-full"
                     />
                     <span className="font-bold text-sm">{msg.astrologerName || astrologer?.name}</span>

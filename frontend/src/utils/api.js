@@ -6,9 +6,6 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const api = axios.create({
   baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json'
-  },
   withCredentials: true,
 });
 
@@ -113,11 +110,15 @@ export const bookingsAPI = {
 };
 
 export const paymentsAPI = {
-  addToWallet: (amount) => api.post('/payments/add-wallet', { amount }),
-  getWallet: () => api.get('/payments/wallet')
+  createOrder: (amount) => api.post('/api/payments/create-order', { amount }),
+  verifyPayment: (data) => api.post('/api/payments/verify', data),
+  getTransactions: (params) => api.get('/api/payments/transactions', { params }),
+  getWallet: () => api.get('/api/payments/wallet'),
+  // Legacy endpoint - keeping for backward compatibility
+  addToWallet: (amount) => api.post('/payments/add-wallet', { amount })
 };
 export const profileAPI = {
-  updateProfile: (data) => api.patch('/api/auth/profile', data)
+  updateProfile: (data) => api.put('/api/auth/profile', data)
 };
 export const resetPasswordAPI = {
   requestReset: (data) => api.post('/api/auth/reset-code', data),

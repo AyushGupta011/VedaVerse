@@ -195,6 +195,7 @@ const Chat = () => {
                           <img
                             src={chat.astrologerId?.profileImage}
                             alt={chat.astrologerId?.name}
+                            loading="lazy"
                             className="w-10 h-10 rounded-full object-cover"
                           />
                           <div>
@@ -247,6 +248,7 @@ const Chat = () => {
                           <img
                             src={chat.astrologerId?.profileImage}
                             alt={chat.astrologerId?.name}
+                            loading="lazy"
                             className="w-10 h-10 rounded-full object-cover"
                           />
                           <div>

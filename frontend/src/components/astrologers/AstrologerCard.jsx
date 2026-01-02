@@ -41,9 +41,9 @@ const AstrologerCard = ({ astrologer }) => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="card hover:shadow-2xl transition-all duration-300"
+      className="card bg-white border border-gray-200 rounded-2xl shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 h-full flex flex-col"
     >
-      <div className="p-6">
+      <div className="p-6 flex flex-col h-full gap-4">
         {/* Header */}
         <div className="flex items-start justify-between mb-4">
           <div className="flex items-center space-x-4">
@@ -51,6 +51,7 @@ const AstrologerCard = ({ astrologer }) => {
               <img
                 src={astrologer.profileImage || 'https://i.pravatar.cc/150?img=1'}
                 alt={astrologer.name}
+                loading="lazy"
                 className="w-16 h-16 rounded-full object-cover border-2 border-yellow-500"
               />
               <div className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-white ${astrologer.isOnline ? 'bg-green-500' : 'bg-red-500'}`} />
@@ -113,16 +114,16 @@ const AstrologerCard = ({ astrologer }) => {
         </div>
 
         {/* About */}
-        <p className="text-gray-600 text-sm mb-6 line-clamp-2">
+        <p className="text-gray-600 text-sm mb-4 line-clamp-3">
           {astrologer.about}
         </p>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-col sm:flex-row gap-3 mt-auto">
           <button
             onClick={handleStartChat}
             disabled={isStartingChat || !astrologer.isOnline || !astrologer.isAvailable}
-            className={`flex-1 flex items-center justify-center space-x-2 py-3 rounded-lg font-medium transition-all duration-300 ${
+            className={`flex-1 flex items-center justify-center space-x-2 py-3 px-4 rounded-xl font-semibold transition-all duration-300 shadow-sm ${
               !astrologer.isOnline || !astrologer.isAvailable
                 ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                 : 'bg-gradient-to-r from-yellow-500 to-orange-500 text-white hover:shadow-lg hover:scale-105'
@@ -141,16 +142,16 @@ const AstrologerCard = ({ astrologer }) => {
             )}
           </button>
 
-          <div className="flex space-x-2">
+          <div className="flex space-x-2 items-stretch">
             <button
-              className="flex-1 flex items-center justify-center space-x-2 py-3 bg-blue-50 text-blue-600 rounded-lg font-medium hover:bg-blue-100 transition-colors"
+              className="flex-1 flex items-center justify-center space-x-2 py-3 px-4 h-full bg-amber-50 text-amber-800 rounded-xl font-semibold hover:bg-amber-100 transition-all shadow-sm"
               disabled={!astrologer.isOnline}
-            >
+            > 
               <Phone className="w-5 h-5" />
               <span className="hidden sm:inline">Call</span>
             </button>
             <button
-              className="flex-1 flex items-center justify-center space-x-2 py-3 bg-purple-50 text-purple-600 rounded-lg font-medium hover:bg-purple-100 transition-colors"
+              className="flex-1 flex items-center justify-center space-x-2 py-3 px-4 h-full bg-slate-900 text-amber-100 rounded-xl font-semibold hover:bg-slate-800 transition-all shadow-sm"
               disabled={!astrologer.isOnline}
             >
               <Video className="w-5 h-5" />
@@ -168,12 +169,6 @@ const AstrologerCard = ({ astrologer }) => {
                 {astrologer.isOnline ? 'Online Now' : 'Currently Offline'}
               </span>
             </div>
-            <Link
-              to={`/astrologers/${astrologer._id}`}
-              className="text-yellow-600 hover:text-yellow-700 text-sm font-medium"
-            >
-              View Profile →
-            </Link>
           </div>
         </div>
       </div>

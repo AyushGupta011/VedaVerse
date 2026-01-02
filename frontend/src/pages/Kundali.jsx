@@ -274,22 +274,22 @@ const Kundli = () => {
               {
                 title: 'Sun Sign (Rashi)',
                 description: 'Your zodiac sign based on date of birth, representing your core personality.',
-                color: 'from-yellow-400 to-orange-500'
+                color: 'from-amber-400 to-amber-600'
               },
               {
                 title: 'Moon Sign',
                 description: 'Represents your emotions, mind, and inner self. Changes every 2.5 days.',
-                color: 'from-gray-400 to-gray-600'
+                color: 'from-amber-400 to-amber-600'
               },
               {
                 title: 'Ascendant (Lagna)',
                 description: 'Rising sign at time of birth, showing how others perceive you.',
-                color: 'from-blue-400 to-cyan-500'
+                color: 'from-amber-400 to-amber-600'
               },
               {
                 title: 'Planetary Positions',
                 description: 'Positions of planets at birth time influencing different life aspects.',
-                color: 'from-purple-400 to-pink-500'
+                color: 'from-amber-400 to-amber-600'
               }
             ].map((item, index) => (
               <div
