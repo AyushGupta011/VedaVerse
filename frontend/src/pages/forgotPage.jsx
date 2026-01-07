@@ -2,7 +2,7 @@
     import { Link, useNavigate } from 'react-router-dom';
     import { AnimatePresence, motion } from 'framer-motion';
     import { Mail, Lock, Eye, EyeOff, Loader2, ChevronLeft, KeyRound, ShieldCheck, RefreshCw,XCircle,CheckCircle,X } from 'lucide-react';
-    import ZodiacScene from '../components/3d/ZodiacScene';
+    // import ZodiacScene from '../components/3d/ZodiacScene';
     import { resetPasswordAPI } from '../utils/api';
 
 

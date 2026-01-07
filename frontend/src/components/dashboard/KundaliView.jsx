@@ -1,29 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { motion } from 'framer-motion';
 import { Calendar, Clock, MapPin, Download, Share2, Printer, Star, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { calculateKundli } from '../../utils/kundaliCalculator';
 import { useAuth } from '../../utils/auth';
-import HoroscopeChart from '../3d/HoroscopeChart';
-import ZodiacScene from '../3d/ZodiacScene';
+import { kundaliAPI } from '../../utils/api';
+// PDF & image capture
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 const KundliView = () => {
   const { user } = useAuth();
   const [kundliData, setKundliData] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
+  const captureRef = useRef(null);
 
   useEffect(() => {
     if (user?.dateOfBirth) {
-      generateKundli();
+      fetchKundali();
     }
   }, [user]);
 
-  const generateKundli = () => {
+  const fetchKundali = async () => {
     setIsGenerating(true);
-    
-    // Simulate loading for better UX
-    setTimeout(() => {
+    try {
+      const response = await kundaliAPI.getMyKundali();
+      setKundliData(response.data.kundaliData);
+      setIsGenerating(false);
+    } catch (error) {
+      console.error('Error fetching kundali:', error);
+      // Fallback to local calculation
       const data = calculateKundli(
         user.dateOfBirth,
         user.timeOfBirth,
@@ -31,7 +38,7 @@ const KundliView = () => {
       );
       setKundliData(data);
       setIsGenerating(false);
-    }, 1500);
+    }
   };
 
   const handleUpdateDetails = () => {
@@ -39,9 +46,84 @@ const KundliView = () => {
     toast.info('Redirect to profile page to update birth details');
   };
 
-  const exportKundli = (format) => {
-    // Implement export functionality
-    toast.success(`Exporting kundli as ${format}...`);
+  const exportKundli = async (format) => {
+    if (!captureRef.current) {
+      toast.error('Unable to capture content.');
+      return;
+    }
+
+    try {
+      const element = captureRef.current;
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        allowTaint: false,
+        logging: false,
+        windowWidth: document.documentElement.clientWidth,
+      });
+      const imgData = canvas.toDataURL('image/jpeg', 1.0);
+
+      if (format === 'pdf') {
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+
+        // Calculate how many source pixels fit on one PDF page when scaled by width
+        const pageHeightPx = Math.floor((pageHeight / pageWidth) * canvas.width);
+
+        let y = 0;
+        while (y < canvas.height) {
+          const sliceHeight = Math.min(pageHeightPx, canvas.height - y);
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = canvas.width;
+          sliceCanvas.height = sliceHeight;
+          const ctx = sliceCanvas.getContext('2d');
+          // Copy a slice from the full canvas into the slice canvas
+          ctx.drawImage(
+            canvas,
+            0,
+            y,
+            canvas.width,
+            sliceHeight,
+            0,
+            0,
+            sliceCanvas.width,
+            sliceCanvas.height
+          );
+          const sliceImg = sliceCanvas.toDataURL('image/jpeg', 1.0);
+          // Add slice to PDF scaled to full page width/height
+          pdf.addImage(sliceImg, 'JPEG', 0, 0, pageWidth, pageHeight);
+          y += sliceHeight;
+          if (y < canvas.height) pdf.addPage();
+        }
+        pdf.save('kundli.pdf');
+        toast.success('PDF exported');
+      } else if (format === 'image') {
+        // Try Web Share API with image
+        const res = await fetch(imgData);
+        const blob = await res.blob();
+        const file = new File([blob], 'kundli.jpg', { type: 'image/jpeg' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'My Kundli', text: 'Sharing my kundli analysis.' });
+          toast.success('Shared image');
+        } else if (navigator.share) {
+          await navigator.share({ title: 'My Kundli', text: 'Sharing my kundli analysis.', url: window.location.href });
+          toast.success('Shared link');
+        } else {
+          // Fallback: download image
+          const a = document.createElement('a');
+          a.href = imgData;
+          a.download = 'kundli.jpg';
+          a.click();
+          toast.success('Image downloaded');
+        }
+      }
+    } catch (err) {
+      console.error('Export error:', err);
+      toast.error('Failed to export. Please try again.');
+    }
   };
 
   if (!user?.dateOfBirth) {
@@ -81,7 +163,7 @@ const KundliView = () => {
   }
 
   return (
-    <div className="max-w-6xl mx-auto p-4 md:p-6">
+    <div className="max-w-6xl mx-auto p-4 md:p-6" ref={captureRef}>
       {/* Header */}
       <div className="mb-8">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
@@ -141,30 +223,9 @@ const KundliView = () => {
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column - 3D Visualization */}
-        <div className="lg:col-span-2 space-y-8">
-          {/* 3D Horoscope Chart */}
-          <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-            <div className="p-6">
-              <h3 className="text-lg font-bold text-gray-800 mb-4">3D Horoscope Chart</h3>
-              <div style={{ height: '400px' }}>
-                <HoroscopeChart kundliData={kundliData} />
-              </div>
-            </div>
-          </div>
-
-          {/* Zodiac Wheel */}
-          <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-            <div className="p-6">
-              <h3 className="text-lg font-bold text-gray-800 mb-4">Zodiac Wheel</h3>
-              <ZodiacScene interactive={true} />
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column - Details */}
+      {/* Main Content: Details Full Width (no 3D) */}
+      <div className="grid grid-cols-1 gap-8">
+        {/* Details */}
         <div className="space-y-6">
           {/* Basic Info */}
           <div className="bg-white rounded-xl shadow-lg p-6">
@@ -212,14 +273,14 @@ const KundliView = () => {
             <h3 className="text-lg font-bold text-gray-800 mb-4">Yogas & Doshas</h3>
             
             {/* Yogas */}
-            {kundliData.yogas.length > 0 && (
+            {kundliData?.yogas && Array.isArray(kundliData.yogas) && kundliData.yogas.length > 0 && (
               <div className="mb-4">
                 <h4 className="font-medium text-green-700 mb-2">Auspicious Yogas</h4>
                 <div className="space-y-2">
                   {kundliData.yogas.map((yoga, idx) => (
                     <div key={idx} className="flex items-center space-x-2">
                       <Star className="w-4 h-4 text-green-500" />
-                      <span className="text-sm">{yoga}</span>
+                      <span className="text-sm">{typeof yoga === 'object' ? yoga.name : yoga}</span>
                     </div>
                   ))}
                 </div>
@@ -227,14 +288,14 @@ const KundliView = () => {
             )}
 
             {/* Doshas */}
-            {kundliData.doshas.length > 0 && (
+            {kundliData?.doshas && Array.isArray(kundliData.doshas) && kundliData.doshas.length > 0 && (
               <div>
                 <h4 className="font-medium text-red-700 mb-2">Planetary Doshas</h4>
                 <div className="space-y-2">
                   {kundliData.doshas.map((dosha, idx) => (
                     <div key={idx} className="flex items-center space-x-2">
                       <AlertCircle className="w-4 h-4 text-red-500" />
-                      <span className="text-sm">{dosha}</span>
+                      <span className="text-sm">{typeof dosha === 'object' ? dosha.name : dosha}</span>
                     </div>
                   ))}
                 </div>
@@ -247,21 +308,16 @@ const KundliView = () => {
           </div>
 
           {/* Remedies */}
-            {kundliData.remedies.length > 0 && (
+            {kundliData?.remedies && Array.isArray(kundliData.remedies) && kundliData.remedies.length > 0 && (
             <div className="bg-white rounded-xl shadow-lg p-6">
               <h3 className="text-lg font-bold text-gray-800 mb-4">Suggested Remedies</h3>
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {kundliData.remedies.map((remedy, idx) => (
                   <div key={idx} className="bg-amber-50 rounded-lg p-4 border border-amber-100">
-                    <h5 className="font-medium text-amber-800 mb-2">{remedy.dosha || remedy.planet}</h5>
-                    <ul className="space-y-1">
-                      {remedy.remedies.map((r, i) => (
-                        <li key={i} className="text-sm text-amber-800 flex items-start">
-                          <span className="mr-2">•</span>
-                          {r}
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="text-sm text-amber-800 flex items-start">
+                      <span className="mr-2">✨</span>
+                      {remedy}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -296,20 +352,23 @@ const KundliView = () => {
             <div className="bg-white rounded-xl shadow-lg p-6">
               <h3 className="text-lg font-bold text-gray-800 mb-4">Planetary Positions</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {Object.entries(kundliData.planetaryPositions).map(([planet, data]) => (
-                  <div key={planet} className="border border-gray-200 rounded-lg p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="font-medium capitalize">{planet}</span>
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: getPlanetColor(planet) }} />
+                {Array.isArray(kundliData?.planetaryPositions) ? (
+                  kundliData.planetaryPositions.map((planet, idx) => (
+                    <div key={idx} className="border border-gray-200 rounded-lg p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="font-medium capitalize">{planet.name}</span>
+                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: planet.color }} />
+                      </div>
+                      <div className="text-sm text-gray-600">
+                        <div>House: {planet.house}</div>
+                        <div>Sign: {planet.sign}</div>
+                        <div>Degree: {planet.degree?.toFixed(2) || 0}°</div>
+                      </div>
                     </div>
-                    <div className="text-sm text-gray-600">
-                      <div>House: {data.house}</div>
-                      <div>Sign: {data.sign}</div>
-                      <div>Degree: {data.degree}°</div>
-                      <div>Nakshatra: {data.nakshatra}</div>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="text-gray-500">No planetary data available</p>
+                )}
               </div>
             </div>
           )}
@@ -318,16 +377,19 @@ const KundliView = () => {
             <div className="bg-white rounded-xl shadow-lg p-6">
               <h3 className="text-lg font-bold text-gray-800 mb-4">House Analysis</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {kundliData.houses.map((house) => (
-                  <div key={house.number} className="border border-gray-200 rounded-lg p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="font-bold text-yellow-600">House {house.number}</span>
-                      <span className="text-sm text-gray-500">{house.sign}</span>
+                {Array.isArray(kundliData?.houses) && kundliData.houses.length > 0 ? (
+                  kundliData.houses.map((house) => (
+                    <div key={house.number} className="border border-gray-200 rounded-lg p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="font-bold text-yellow-600">House {house.number}</span>
+                        <span className="text-sm text-gray-500">{house.sign}</span>
+                      </div>
+                      <div className="text-sm text-gray-600">Degree: {house.degree?.toFixed(2) || 0}°</div>
                     </div>
-                    <div className="text-sm text-gray-600 mb-2">Lord: {house.lord}</div>
-                    <div className="text-sm text-gray-700">{house.description}</div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="text-gray-500">No house data available</p>
+                )}
               </div>
             </div>
           )}

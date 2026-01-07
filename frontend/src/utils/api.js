@@ -126,4 +126,9 @@ export const resetPasswordAPI = {
   resetPassword: (data) => api.post('/api/auth/reset-password', data)
 };
 
+export const kundaliAPI = {
+  getMyKundali: () => api.get('/api/kundali/my-kundali'),
+  saveKundali: (data) => api.post('/api/kundali/save-kundali', data)
+};
+
 export default api;

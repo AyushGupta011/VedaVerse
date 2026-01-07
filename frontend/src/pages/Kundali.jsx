@@ -4,7 +4,7 @@ import { Calendar, Clock, MapPin, Edit2, Save, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import KundliView from '../components/dashboard/KundaliView';
 import { useAuth } from '../utils/auth';
-import api  from '../utils/api.js';
+import { kundaliAPI }  from '../utils/api.js';
 
 const Kundli = () => {
   const { user, updateProfile } = useAuth();
@@ -44,18 +44,25 @@ const Kundli = () => {
   const handleSaveDetails = async () => {
     setIsSaving(true);
     try {
+      // Validate inputs
+      if (!birthDetails.dateOfBirth || !birthDetails.timeOfBirth || !birthDetails.placeOfBirth) {
+        toast.error('Please fill in all birth details');
+        setIsSaving(false);
+        return;
+      }
+
       // Update user profile via API
-      const response = await api.patch(`/users/${user.id}`, birthDetails);
+      const response = await kundaliAPI.saveKundali(birthDetails);
       
       // Update local storage and context
-      updateProfile(birthDetails);
+      updateProfile(response.data.userDetails);
       setOriginalDetails(birthDetails);
       setIsEditing(false);
       
-      toast.success('Birth details updated successfully!');
+      toast.success('Birth details updated and Kundali calculated successfully!');
     } catch (error) {
       console.error('Error updating birth details:', error);
-      toast.error('Failed to update birth details. Please try again.');
+      toast.error(error.response?.data?.message || 'Failed to update birth details. Please try again.');
       setBirthDetails(originalDetails);
     } finally {
       setIsSaving(false);

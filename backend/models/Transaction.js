@@ -57,5 +57,5 @@ transactionSchema.pre('save', function(next) {
   next();
 });
 
-const Transaction = mongoose.model('Transaction', transactionSchema);
-export default Transaction;
+
+export default mongoose.model('Transaction', transactionSchema);

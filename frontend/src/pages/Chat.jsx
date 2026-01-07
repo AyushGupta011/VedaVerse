@@ -311,7 +311,7 @@ const Chat = () => {
                   </div>
                   
                   <h2 className="text-3xl font-bold text-gray-800 mb-4">
-                    Welcome to AstroTalk Chat
+                    Welcome to VedaVerse Chat
                   </h2>
                   
                   <p className="text-gray-600 text-lg mb-8">

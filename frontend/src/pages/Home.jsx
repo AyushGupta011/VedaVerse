@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { Calendar, Star, Users, MessageSquare, Shield, Clock, ChevronRight } from 'lucide-react';
-import ZodiacScene from '../components/3d/ZodiacScene';
+// import ZodiacScene from '../components/3d/ZodiacScene';
 import AstrologerCard from '../components/astrologers/AstrologerCard';
 import { astrologersAPI } from '../utils/api';
 import { useAuth } from '../utils/auth';

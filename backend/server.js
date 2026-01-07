@@ -8,6 +8,7 @@ import { seedAstrologers } from "./data/astrologersData.js";
 import AstrologerRoute from "./routes/AstrologerRoute.js";
 import ChatRoute from "./routes/ChatRoute.js";
 import PaymentRoute from "./routes/PaymentRoute.js";
+import KundaliRoute from "./routes/KundaliRoute.js";
 import multer from "multer";
 import http from "http";
 import {Server} from "socket.io";
@@ -71,6 +72,7 @@ app.use("/api/auth",userRoute);
 app.use("/astrologers",AstrologerRoute);
 app.use("/chat",ChatRoute);
 app.use("/api/payments",PaymentRoute);
+app.use("/api/kundali", KundaliRoute);
 
 app.get("/",(req,res)=>{
 

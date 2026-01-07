@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Mail, Lock, User, Phone, Eye, EyeOff, Loader2, ChevronLeft } from 'lucide-react';
 import { useAuth } from '../utils/auth.jsx';
-import ZodiacScene from '../components/3d/ZodiacScene';
+// import ZodiacScene from '../components/3d/ZodiacScene';
 import { useEffect } from 'react';
 
 
@@ -69,7 +69,7 @@ useEffect(() => {
       {
         theme: "outline",
         size: "large",
-        width: "250",
+        width: "200",
         shape: "square",
       }
     );
@@ -179,7 +179,7 @@ useEffect(() => {
                     {/* 3D Scene - Properly centered with fixed height */}
                     <div className="flex-1 flex items-center justify-center mb-8">
                       <div className="w-full h-100 rounded-xl overflow-hidden border border-white/10 shadow-inner shadow-black/30">
-                       <ZodiacScene />
+                       {/* <ZodiacScene /> */}
                       </div>
                     </div>
 
@@ -229,7 +229,7 @@ useEffect(() => {
                       </Link>
                     </div>
                     <div className="rounded-xl overflow-hidden h-48 mb-6">
-                      <ZodiacScene />
+                      {/* <ZodiacScene /> */}
                     </div>
                   </div>
 
