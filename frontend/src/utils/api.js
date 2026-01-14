@@ -120,6 +120,12 @@ export const paymentsAPI = {
 export const profileAPI = {
   updateProfile: (data) => api.put('/api/auth/profile', data)
 };
+// Change password and 2FA endpoints
+profileAPI.changePassword = (data) => api.put('/api/auth/change-password', data);
+profileAPI.toggleTwoFactor = (data) => api.put('/api/auth/2fa', data);
+profileAPI.getTwoFactorSetup = () => api.get('/api/auth/2fa/setup');
+profileAPI.verifyTwoFactor = (data) => api.post('/api/auth/2fa/verify', data);
+profileAPI.disableTwoFactor = (data) => api.post('/api/auth/2fa/disable', data);
 export const resetPasswordAPI = {
   requestReset: (data) => api.post('/api/auth/reset-code', data),
   verifyCode: (data) => api.post('/api/auth/verify-code', data),

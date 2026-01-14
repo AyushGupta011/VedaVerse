@@ -1,9 +1,9 @@
-version: '3.8'
+
 
 services:
   # MongoDB Database
   mongodb:
-    image: mongo:6.0-alpine
+    image: mongo:6.0
     container_name: astrotalk-mongo
     ports:
       - "27017:27017"
@@ -34,13 +34,7 @@ services:
       CLIENT_URL: http://localhost:5173
       VITE_API_URL: http://localhost:5000
       # Add other env vars as needed
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      JWT_SECRET: ${JWT_SECRET}
-      SMTP_USER: ${SMTP_USER}
-      SMTP_PASS: ${SMTP_PASS}
-      CLOUDINARY_NAME: ${CLOUDINARY_NAME}
-      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
-      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+     
     depends_on:
       mongodb:
         condition: service_healthy

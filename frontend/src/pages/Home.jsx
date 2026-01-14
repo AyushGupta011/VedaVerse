@@ -70,10 +70,10 @@ const Home = () => {
         avgRating: parseFloat(avgRating.toFixed(1))
       });
 
-      // Get top 4 rated astrologers
+      // Get top 3 rated astrologers
       const topAstrologers = [...astrologersData]
         .sort((a, b) => (b.rating || 0) - (a.rating || 0))
-        .slice(0, 4);
+        .slice(0, 3);
       
       setAstrologers(topAstrologers);
     } catch (error) {
@@ -356,15 +356,15 @@ const Home = () => {
           </div>
           
           {isLoading ? (
-            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[1, 2, 3, 4].map((i) => (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3,4].map((i) => (
                 <div key={i} className="bg-gray-100 rounded-xl p-6 animate-pulse">
                   <div className="h-48 bg-gray-200 rounded-lg mb-4" />
                 </div>
               ))}
             </div>
           ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 ">
               {astrologers.map((astrologer) => (
                 <AstrologerCard key={astrologer._id} astrologer={astrologer} />
               ))}

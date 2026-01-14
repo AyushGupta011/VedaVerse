@@ -8,6 +8,8 @@ import { sendResetSMS, sendWelcomeSMS } from '../utils/sendSms.js';
 
 import crypto from 'crypto';
 import { profile } from 'console';
+import speakeasy from 'speakeasy';
+import qrcode from 'qrcode';
 
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -403,6 +405,177 @@ export const resetPassword = async (req, res) => {
    return res.status(500).json({ message: 'Server error' });
 }
 };
+
+// Change password for authenticated user
+export const changePassword = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: 'Current and new passwords are required' });
+    }
+    if(currentPassword === newPassword){
+      return res.status(400).json({ message: 'New password must be different from current password' });
+    }
+    if(newPassword.length < 6){
+      return res.status(400).json({ message: 'Password must be at least 6 characters long' });
+    }
+    //strong password check can be added here
+    if(!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)){
+      return res.status(400).json({ message: 'Password must contain uppercase, lowercase letters and numbers' });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    // If user has no password (social login), disallow change
+    if (!user.password) {
+      return res.status(400).json({ message: 'Password change not available for social login accounts' });
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) return res.status(400).json({ message: 'Current password is incorrect' });
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    user.password = hashed;
+    // optional: invalidate refresh token
+    user.refreshToken = undefined;
+    await user.save();
+
+    return res.status(200).json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// Toggle two-factor authentication flag (simple enable/disable)
+export const toggleTwoFactor = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+
+    const { enable } = req.body;
+    if (typeof enable !== 'boolean') return res.status(400).json({ message: 'Invalid payload' });
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    user.twoFactorEnabled = enable;
+    await user.save();
+
+    return res.status(200).json({ message: `Two-factor authentication ${enable ? 'enabled' : 'disabled'}`, twoFactorEnabled: user.twoFactorEnabled });
+  } catch (error) {
+    console.error('Toggle 2FA error:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// Generate a temporary secret and QR code for enabling 2FA
+export const twoFactorSetup = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+   
+
+    const secret = speakeasy.generateSecret({ length: 20, name: `AiAstrotalk:${user.email || user._id}` });
+
+    // store temp secret (base32)
+    user.twoFactorTempSecret = secret.base32;
+    await user.save();
+
+    const otpauth = secret.otpauth_url;
+  
+
+    const qrDataUrl = await qrcode.toDataURL(otpauth);
+  
+
+    return res.status(200).json({ otpauth, qr: qrDataUrl });
+  } catch (error) {
+    console.error('2FA setup error:', error?.message || error);
+    return res.status(500).json({ message: 'Server error', error: error?.message });
+  }
+};
+
+// Verify token provided by user to enable 2FA
+export const verifyTwoFactor = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+
+    const { token } = req.body;
+    if (!token) return res.status(400).json({ message: 'Token required' });
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const tempSecret = user.twoFactorTempSecret;
+   
+    if (!tempSecret) return res.status(400).json({ message: 'No pending 2FA setup found' });
+
+    const verified = speakeasy.totp.verify({ secret: tempSecret, encoding: 'base32', token, window: 1 });
+    if (!verified) return res.status(400).json({ message: 'Invalid token' });
+
+    // Save as active secret
+    user.twoFactorSecret = tempSecret;
+    user.twoFactorTempSecret = undefined;
+    user.twoFactorEnabled = true;
+    await user.save();
+
+    return res.status(200).json({ message: 'Two-factor enabled', twoFactorEnabled: true });
+  } catch (error) {
+    console.error('2FA verify error:', error?.message || error);
+    return res.status(500).json({ message: 'Server error', error: error?.message });
+  }
+};
+
+// Disable 2FA using current TOTP token
+export const disableTwoFactor = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+
+    const { token } = req.body;
+    if (!token) return res.status(400).json({ message: 'Token required' });
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const secret = user.twoFactorSecret;
+    
+    if (!secret) return res.status(400).json({ message: '2FA not enabled' });
+
+    const verified = speakeasy.totp.verify({ secret, encoding: 'base32', token, window: 1 });
+    if (!verified) return res.status(400).json({ message: 'Invalid token' });
+
+    user.twoFactorEnabled = false;
+    user.twoFactorSecret = undefined;
+    await user.save();
+
+    return res.status(200).json({ message: 'Two-factor disabled', twoFactorEnabled: false });
+  } catch (error) {
+    console.error('2FA disable error:', error?.message || error);
+    return res.status(500).json({ message: 'Server error', error: error?.message });
+  }
+};
+
+// // Unprotected test endpoint to verify speakeasy + qrcode generation (for debugging)
+// export const twoFactorTest = async (req, res) => {
+//   try {
+//     const secret = speakeasy.generateSecret({ length: 20, name: `AiAstrotalk:debug` });
+//     const otpauth = secret.otpauth_url;
+//     const qrDataUrl = await qrcode.toDataURL(otpauth);
+//     return res.status(200).json({ otpauth, qr: qrDataUrl });
+//   } catch (error) {
+//     console.error('2FA test error:', error?.message || error);
+//     return res.status(500).json({ message: '2FA test failed', error: error?.message });
+//   }
+// };
 
 // Add funds to user wallet
 export const addToWallet = async (req, res) => {

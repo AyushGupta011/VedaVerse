@@ -24,6 +24,19 @@ const Profile = () => {
     chatNotifications: true,
     promotionalEmails: false
   });
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [show2FASetup, setShow2FASetup] = useState(false);
+  const [qrData, setQrData] = useState(null);
+  const [otpInput, setOtpInput] = useState('');
+  const [isVerifying2FA, setIsVerifying2FA] = useState(false);
+  const [showDisable2FAModal, setShowDisable2FAModal] = useState(false);
+  const [disableOtp, setDisableOtp] = useState('');
+  const [isDisabling2FA, setIsDisabling2FA] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -33,6 +46,7 @@ const Profile = () => {
         phone: user.phone || '',
         profileImage: user.profileImage || ''
       });
+      setTwoFactorEnabled(!!user.twoFactorEnabled);
     }
   },[user]);
 
@@ -423,15 +437,87 @@ const Profile = () => {
                   {/* Password Change */}
                   <div className="p-4 border border-gray-200 rounded-lg">
                     <h4 className="font-medium text-gray-800 mb-2">Change Password</h4>
-                    <p className="text-gray-600 text-sm mb-4">
-                      Update your password regularly to keep your account secure
-                    </p>
-                    <button 
-                      onClick={() => showToast('Password change feature coming soon!', 'success')}
-                      className="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg font-medium transition-colors"
-                    >
-                      Change Password
-                    </button>
+                    {!showChangePassword ? (
+                      <>
+                        <p className="text-gray-600 text-sm mb-4">Update your password regularly to keep your account secure</p>
+                        <div className="flex gap-3">
+                          <button
+                            onClick={() => setShowChangePassword(true)}
+                            className="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg font-medium transition-colors"
+                          >
+                            Change Password
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <div>
+                          <label className="text-sm text-gray-600">Current Password</label>
+                          <input
+                            type="password"
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm text-gray-600">New Password</label>
+                          <input
+                            type="password"
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm text-gray-600">Confirm New Password</label>
+                          <input
+                            type="password"
+                            value={confirmNewPassword}
+                            onChange={(e) => setConfirmNewPassword(e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                          />
+                        </div>
+                        <div className="flex gap-3">
+                          <button
+                            onClick={async () => {
+                              if (!currentPassword || !newPassword) {
+                                toast.error('Please fill all password fields');
+                                return;
+                              }
+                              if (newPassword !== confirmNewPassword) {
+                                toast.error("New passwords don't match");
+                                return;
+                              }
+                              setIsChangingPassword(true);
+                              try {
+                                const res = await profileAPI.changePassword({ currentPassword, newPassword });
+                                toast.success(res.data?.message || 'Password changed');
+                                setShowChangePassword(false);
+                                setCurrentPassword('');
+                                setNewPassword('');
+                                setConfirmNewPassword('');
+                              } catch (err) {
+                                console.error(err);
+                                toast.error(err.response?.data?.message || 'Failed to change password');
+                              } finally {
+                                setIsChangingPassword(false);
+                              }
+                            }}
+                            disabled={isChangingPassword}
+                            className="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg font-medium transition-colors disabled:opacity-50"
+                          >
+                            {isChangingPassword ? 'Saving...' : 'Save Password'}
+                          </button>
+                          <button
+                            onClick={() => setShowChangePassword(false)}
+                            className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Two-Factor Authentication */}
@@ -444,13 +530,100 @@ const Profile = () => {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-600">Disabled</span>
-                        <button className="w-12 h-6 bg-gray-300 rounded-full">
-                          <div className="w-5 h-5 bg-white rounded-full transform translate-x-1" />
+                        <span className="text-sm text-gray-600">{twoFactorEnabled ? 'Enabled' : 'Disabled'}</span>
+                        <button
+                          onClick={async () => {
+                            if (!twoFactorEnabled) {
+                              // start setup
+                              try {
+                                const res = await profileAPI.getTwoFactorSetup();
+                                setQrData(res.data?.qr || null);
+                                setShow2FASetup(true);
+                                setOtpInput('');
+                              } catch (err) {
+                                console.error('2FA setup failed', err);
+                                toast.error(err.response?.data?.message || 'Failed to start 2FA setup');
+                              }
+                            } else {
+                              // prompt to disable
+                              setShowDisable2FAModal(true);
+                              setDisableOtp('');
+                            }
+                          }}
+                          className={`w-12 h-6 rounded-full transition-colors ${twoFactorEnabled ? 'bg-yellow-500' : 'bg-gray-300'}`}
+                        >
+                          <div className={`w-5 h-5 bg-white rounded-full transform transition-transform ${twoFactorEnabled ? 'translate-x-7' : 'translate-x-1'}`} />
                         </button>
                       </div>
                     </div>
                   </div>
+
+                  {/* 2FA Setup Modal */}
+                  <AnimatePresence>
+                    {show2FASetup && (
+                      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+                        <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+                          <h3 className="text-lg font-bold mb-3">Enable Two-Factor Authentication</h3>
+                          <p className="text-sm text-gray-600 mb-4">Scan the QR code with your authenticator app (Google Authenticator, Authy) and enter the 6-digit code below.</p>
+                          {qrData ? (
+                            <div className="flex flex-col items-center gap-4">
+                              <img src={qrData} alt="2FA QR" className="w-40 h-40 bg-white p-2 rounded" />
+                              <input type="text" value={otpInput} onChange={(e)=>setOtpInput(e.target.value)} placeholder="Enter 6-digit code" className="w-full px-3 py-2 border rounded" />
+                              <div className="flex gap-3 w-full">
+                                <button onClick={async ()=>{
+                                  if (!otpInput) { toast.error('Enter the code from your app'); return; }
+                                  setIsVerifying2FA(true);
+                                  try {
+                                    const res = await profileAPI.verifyTwoFactor({ token: otpInput });
+                                    setTwoFactorEnabled(true);
+                                    updateProfile({ twoFactorEnabled: true });
+                                    setShow2FASetup(false);
+                                    toast.success(res.data?.message || 'Two-factor enabled');
+                                  } catch (err) {
+                                    console.error('Verify 2FA failed', err);
+                                    toast.error(err.response?.data?.message || 'Invalid code');
+                                  } finally { setIsVerifying2FA(false); }
+                                }} className="flex-1 px-4 py-2 bg-yellow-500 text-white rounded">{isVerifying2FA ? 'Verifying...' : 'Verify & Enable'}</button>
+                                <button onClick={()=>setShow2FASetup(false)} className="flex-1 px-4 py-2 bg-gray-100 rounded">Cancel</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="text-center">Loading QR...</div>
+                          )}
+                        </motion.div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Disable 2FA Modal */}
+                  <AnimatePresence>
+                    {showDisable2FAModal && (
+                      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+                        <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+                          <h3 className="text-lg font-bold mb-3">Disable Two-Factor Authentication</h3>
+                          <p className="text-sm text-gray-600 mb-4">Enter the current 6-digit code from your authenticator app to disable two-factor authentication.</p>
+                          <input type="text" value={disableOtp} onChange={(e)=>setDisableOtp(e.target.value)} placeholder="Enter current code" className="w-full px-3 py-2 border rounded mb-4" />
+                          <div className="flex gap-3">
+                            <button onClick={async ()=>{
+                              if (!disableOtp) { toast.error('Enter the code from your app'); return; }
+                              setIsDisabling2FA(true);
+                              try {
+                                const res = await profileAPI.disableTwoFactor({ token: disableOtp });
+                                setTwoFactorEnabled(false);
+                                updateProfile({ twoFactorEnabled: false });
+                                setShowDisable2FAModal(false);
+                                toast.success(res.data?.message || 'Two-factor disabled');
+                              } catch (err) {
+                                console.error('Disable 2FA failed', err);
+                                toast.error(err.response?.data?.message || 'Invalid code');
+                              } finally { setIsDisabling2FA(false); }
+                            }} className="flex-1 px-4 py-2 bg-red-500 text-white rounded">{isDisabling2FA ? 'Processing...' : 'Disable'}</button>
+                            <button onClick={()=>setShowDisable2FAModal(false)} className="flex-1 px-4 py-2 bg-gray-100 rounded">Cancel</button>
+                          </div>
+                        </motion.div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {/* Session Management */}
                   <div className="p-4 border border-gray-200 rounded-lg">

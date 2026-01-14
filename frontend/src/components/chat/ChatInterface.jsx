@@ -373,6 +373,15 @@ const ChatInterface = () => {
   };
 
   const scrollToBottom = (instant = false) => {
+    const container = messagesContainerRef.current;
+    if (container && typeof container.scrollTo === 'function') {
+      try {
+        container.scrollTo({ top: container.scrollHeight, behavior: instant ? 'auto' : 'smooth' });
+        return;
+      } catch (e) {
+        // fallthrough to scrollIntoView if scrollTo not supported
+      }
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: instant ? 'auto' : 'smooth' });
   };
 
