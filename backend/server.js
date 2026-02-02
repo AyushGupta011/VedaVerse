@@ -10,6 +10,7 @@ import ChatRoute from "./routes/ChatRoute.js";
 import PaymentRoute from "./routes/PaymentRoute.js";
 import KundaliRoute from "./routes/KundaliRoute.js";
 import multer from "multer";
+import helmet from "helmet";
 import http from "http";
 import {Server} from "socket.io";
 import path from "path";
@@ -39,7 +40,7 @@ app.use(cors(
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({extended:true}));
-
+app.use(helmet());
 // Serve static files from uploads directory
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 

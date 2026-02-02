@@ -90,7 +90,7 @@ export const loginUser = async (req, res) => {
             sameSite: 'Lax',
             maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
         });
-        console.log("UPDATED USER:", user);
+       
 
        return res.status(200).json({ message: 'Login successful', token,user:{
             id: user._id,
@@ -126,7 +126,7 @@ export const refreshToken = async (req, res) => {
 
 export const googleLogin = async (req, res) => {
     try {
-          console.log('Google login request body:', req.body);
+          
        const {credential}=req.body;
        const ticket = await googleClient.verifyIdToken({
         idToken: credential,
@@ -145,11 +145,11 @@ export const googleLogin = async (req, res) => {
             googleId: payload.sub,
             password:undefined,
             profileImage: payload.picture,
-            wallet: 100000 // Starting balance for new users
+            wallet: 100 // Starting balance for new users
             });
             await user.save();
         } else if (!user.profileImage && payload.picture) {
-      // ✅ fill image for old users
+      //  fill image for old users
       user.profileImage = payload.picture;
       await user.save();
     }
