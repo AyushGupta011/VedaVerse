@@ -3,8 +3,16 @@ import { motion } from 'framer-motion';
 import { Calendar, Clock, MapPin, Edit2, Save, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import KundliView from '../components/dashboard/KundaliView';
+import {
+  HairlineDraw,
+  RevealSection,
+  RevealText,
+  StaggerGroup,
+  StaggerItem,
+} from '../components/common/MotionPrimitives';
+import { KundliMiniChart } from '../components/astrology/CelestialArt';
 import { useAuth } from '../utils/auth';
-import { kundaliAPI }  from '../utils/api.js';
+import { kundaliAPI } from '../utils/api.js';
 
 const Kundli = () => {
   const { user, updateProfile } = useAuth();
@@ -13,12 +21,12 @@ const Kundli = () => {
   const [birthDetails, setBirthDetails] = useState({
     dateOfBirth: '',
     timeOfBirth: '',
-    placeOfBirth: ''
+    placeOfBirth: '',
   });
   const [originalDetails, setOriginalDetails] = useState({
     dateOfBirth: '',
     timeOfBirth: '',
-    placeOfBirth: ''
+    placeOfBirth: '',
   });
 
   useEffect(() => {
@@ -26,7 +34,7 @@ const Kundli = () => {
       const details = {
         dateOfBirth: user.dateOfBirth || '',
         timeOfBirth: user.timeOfBirth || '',
-        placeOfBirth: user.placeOfBirth || ''
+        placeOfBirth: user.placeOfBirth || '',
       };
       setBirthDetails(details);
       setOriginalDetails(details);
@@ -35,34 +43,27 @@ const Kundli = () => {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setBirthDetails(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    setBirthDetails((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSaveDetails = async () => {
     setIsSaving(true);
     try {
-      // Validate inputs
       if (!birthDetails.dateOfBirth || !birthDetails.timeOfBirth || !birthDetails.placeOfBirth) {
         toast.error('Please fill in all birth details');
         setIsSaving(false);
         return;
       }
 
-      // Update user profile via API
       const response = await kundaliAPI.saveKundali(birthDetails);
-      
-      // Update local storage and context
       updateProfile(response.data.userDetails);
       setOriginalDetails(birthDetails);
       setIsEditing(false);
-      
-      toast.success('Birth details updated and Kundali calculated successfully!');
+
+      toast.success('Birth details updated and Kundli calculated!');
     } catch (error) {
       console.error('Error updating birth details:', error);
-      toast.error(error.response?.data?.message || 'Failed to update birth details. Please try again.');
+      toast.error(error.response?.data?.message || 'Failed to update birth details.');
       setBirthDetails(originalDetails);
     } finally {
       setIsSaving(false);
@@ -77,57 +78,106 @@ const Kundli = () => {
   const formatDateForInput = (dateString) => {
     if (!dateString) return '';
     const date = new Date(dateString);
-    return date.toISOString().split('T')[0];
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0];
   };
 
+  const fundamentals = [
+    {
+      index: '01',
+      title: 'Sun Sign (Surya Rashi)',
+      description: 'Reflects vitality, core identity, and the direction of your outward energy.',
+    },
+    {
+      index: '02',
+      title: 'Moon Sign (Chandra Rashi)',
+      description: 'Governs emotional nature, mind, and intuitive rhythm—key for dasha periods.',
+    },
+    {
+      index: '03',
+      title: 'Ascendant (Lagna)',
+      description: 'The eastern horizon sign at birth, anchoring all twelve Vedic house placements.',
+    },
+    {
+      index: '04',
+      title: 'Planetary Positions (Grahas)',
+      description: 'Exact longitudes and house lords shaping career, union, health, and timing.',
+    },
+  ];
+
   return (
-    <div className="min-h-screen pt-20 bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
+    <div className="vv-page min-h-screen pt-16 pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
         {/* Header */}
-        <div className="mb-8">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="pb-8 mb-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h1 className="text-3xl md:text-4xl font-bold text-gray-800 mb-2">
-                My Kundli
+              <RevealText className="vv-mono text-[11px] uppercase tracking-[0.16em] text-[#c8a25f] mb-2">
+                Birth Chart
+              </RevealText>
+              <h1 className="vv-serif text-4xl sm:text-5xl font-normal text-[#f5efe6]">
+                <RevealText delay={0.08}>My Janam Kundli</RevealText>
               </h1>
-              <p className="text-gray-600">
-                Personalized horoscope based on your birth details
-              </p>
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.18 }}
+                className="text-sm text-[#b7aea0] mt-1.5"
+              >
+                Maintain your natal coordinates for accurate houses, dashas, and consultation context.
+              </motion.p>
             </div>
-            
-            {user?.dateOfBirth ? (
+
+            {user?.dateOfBirth && (
               <button
-                onClick={() => setIsEditing(!isEditing)}
-                className="flex items-center gap-2 px-6 py-3 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                type="button"
+                onClick={isEditing ? handleSaveDetails : () => setIsEditing(true)}
+                disabled={isSaving}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors shrink-0 cursor-pointer ${
+                  isEditing ? 'vv-btn-gold' : 'vv-btn-ghost'
+                }`}
               >
                 {isEditing ? (
-                  <>
-                    <Save className="w-5 h-5" />
-                    <span>Save Changes</span>
-                  </>
+                  isSaving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      Save changes
+                    </>
+                  )
                 ) : (
                   <>
-                    <Edit2 className="w-5 h-5" />
-                    <span>Edit Birth Details</span>
+                    <Edit2 className="w-4 h-4 text-[#c8a25f]" />
+                    Edit birth details
                   </>
                 )}
               </button>
-            ) : null}
+            )}
           </div>
+          <HairlineDraw delay={0.22} className="mt-8" />
         </div>
 
-        {/* Birth Details Form/Display */}
-        <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
-          <h3 className="text-lg font-bold text-gray-800 mb-6">
-            {isEditing ? 'Edit Birth Details' : 'Your Birth Details'}
-          </h3>
-          
+        {/* Birth Details Panel */}
+        <RevealSection className="vv-panel rounded-2xl p-6 sm:p-7 mb-8">
+          <div className="flex items-center justify-between mb-6 pb-4 border-b border-[rgba(237,227,206,0.08)]">
+            <h2 className="vv-mono text-[11px] uppercase tracking-[0.14em] text-[#c8a25f]">
+              {isEditing ? 'Update Natal Coordinates' : 'Natal Coordinates'}
+            </h2>
+            {!isEditing && user?.dateOfBirth && (
+              <span className="vv-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                SAVED
+              </span>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Date of Birth */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <Calendar className="w-4 h-4 inline mr-2" />
-                Date of Birth
+              <label className="flex items-center gap-1.5 text-xs text-[#7d7468] mb-2">
+                <Calendar className="w-3.5 h-3.5 text-[#c8a25f]" />
+                Date of birth
               </label>
               {isEditing ? (
                 <input
@@ -135,27 +185,26 @@ const Kundli = () => {
                   name="dateOfBirth"
                   value={formatDateForInput(birthDetails.dateOfBirth)}
                   onChange={handleInputChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:border-yellow-500 focus:ring-2 focus:ring-yellow-200"
+                  className="w-full px-3.5 py-2.5 bg-[#1b1916] border border-[rgba(237,227,206,0.12)] rounded-lg text-sm text-[#f5efe6] focus:outline-none focus:border-[rgba(200,162,95,0.5)] [color-scheme:dark]"
                   max={new Date().toISOString().split('T')[0]}
                 />
               ) : (
-                <div className="text-lg font-medium">
-                  {birthDetails.dateOfBirth 
+                <div className="vv-mono text-base text-[#f5efe6]">
+                  {birthDetails.dateOfBirth
                     ? new Date(birthDetails.dateOfBirth).toLocaleDateString('en-IN', {
                         day: 'numeric',
                         month: 'long',
-                        year: 'numeric'
+                        year: 'numeric',
                       })
                     : 'Not set'}
                 </div>
               )}
             </div>
 
-            {/* Time of Birth */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <Clock className="w-4 h-4 inline mr-2" />
-                Time of Birth
+              <label className="flex items-center gap-1.5 text-xs text-[#7d7468] mb-2">
+                <Clock className="w-3.5 h-3.5 text-[#c8a25f]" />
+                Time of birth
               </label>
               {isEditing ? (
                 <input
@@ -163,20 +212,19 @@ const Kundli = () => {
                   name="timeOfBirth"
                   value={birthDetails.timeOfBirth || ''}
                   onChange={handleInputChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:border-yellow-500 focus:ring-2 focus:ring-yellow-200"
+                  className="w-full px-3.5 py-2.5 bg-[#1b1916] border border-[rgba(237,227,206,0.12)] rounded-lg text-sm text-[#f5efe6] focus:outline-none focus:border-[rgba(200,162,95,0.5)] [color-scheme:dark]"
                 />
               ) : (
-                <div className="text-lg font-medium">
+                <div className="vv-mono text-base text-[#f5efe6]">
                   {birthDetails.timeOfBirth || 'Not specified'}
                 </div>
               )}
             </div>
 
-            {/* Place of Birth */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                <MapPin className="w-4 h-4 inline mr-2" />
-                Place of Birth
+              <label className="flex items-center gap-1.5 text-xs text-[#7d7468] mb-2">
+                <MapPin className="w-3.5 h-3.5 text-[#c8a25f]" />
+                Place of birth
               </label>
               {isEditing ? (
                 <input
@@ -185,132 +233,109 @@ const Kundli = () => {
                   value={birthDetails.placeOfBirth || ''}
                   onChange={handleInputChange}
                   placeholder="City, State, Country"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:border-yellow-500 focus:ring-2 focus:ring-yellow-200"
+                  className="w-full px-3.5 py-2.5 bg-[#1b1916] border border-[rgba(237,227,206,0.12)] rounded-lg text-sm text-[#f5efe6] placeholder:text-[#7d7468] focus:outline-none focus:border-[rgba(200,162,95,0.5)]"
                 />
               ) : (
-                <div className="text-lg font-medium">
+                <div className="text-base font-medium text-[#f5efe6]">
                   {birthDetails.placeOfBirth || 'Not specified'}
                 </div>
               )}
             </div>
           </div>
 
-          {/* Edit Actions */}
           {isEditing && (
             <motion.div
-              initial={{ opacity: 0, y: -10 }}
+              initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex justify-end gap-4 mt-8 pt-6 border-t border-gray-200"
+              className="flex justify-end gap-3 mt-7 pt-5 border-t border-[rgba(237,227,206,0.08)]"
             >
               <button
+                type="button"
                 onClick={handleCancelEdit}
-                className="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                className="vv-btn-ghost px-4 py-2 rounded-lg text-sm font-medium cursor-pointer"
                 disabled={isSaving}
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleSaveDetails}
                 disabled={isSaving}
-                className="px-6 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
+                className="vv-btn-gold px-5 py-2 rounded-lg text-sm flex items-center gap-2 cursor-pointer"
               >
                 {isSaving ? (
                   <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Saving...</span>
                   </>
                 ) : (
                   <>
-                    <Save className="w-5 h-5" />
-                    <span>Save Details</span>
+                    <Save className="w-4 h-4" />
+                    <span>Save details</span>
                   </>
                 )}
               </button>
             </motion.div>
           )}
-        </div>
+        </RevealSection>
 
-        {/* Important Note */}
-        {!user?.dateOfBirth && !isEditing && (
-          <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6 mb-8">
-            <div className="flex items-start gap-4">
-              <div className="text-yellow-600">
-                <Calendar className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="font-bold text-gray-800 mb-2">Birth Details Required</h4>
-                <p className="text-gray-600 mb-4">
-                  To generate your personalized kundli, please provide your complete birth details including date, time, and place of birth.
+        {/* Main Chart or Empty Onboarding State */}
+        {user?.dateOfBirth ? (
+          <KundliView onEditDetails={() => setIsEditing(true)} />
+        ) : (
+          <RevealSection className="vv-panel rounded-2xl p-8 sm:p-12 mb-10">
+            <div className="grid md:grid-cols-12 gap-8 items-center">
+              <div className="md:col-span-7">
+                <p className="vv-mono text-[10px] uppercase tracking-[0.16em] text-[#c8a25f] mb-2">
+                  Setup Required
+                </p>
+                <h2 className="vv-serif text-3xl sm:text-4xl font-normal text-[#f5efe6] mb-3">
+                  Generate your personalized birth chart
+                </h2>
+                <p className="text-sm text-[#b7aea0] leading-relaxed mb-6 max-w-lg">
+                  Provide your birth date, exact time, and city to compute planetary longitudes, active Mahadasha periods, yogas, doshas, and tailored remedies.
                 </p>
                 <button
+                  type="button"
                   onClick={() => setIsEditing(true)}
-                  className="px-6 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg font-medium transition-colors"
+                  className="vv-btn-gold px-5 py-2.5 rounded-lg text-sm cursor-pointer"
                 >
-                  Add Birth Details
+                  Add birth details
                 </button>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Kundli Display */}
-        {user?.dateOfBirth ? (
-          <KundliView />
-        ) : (
-          <div className="text-center py-16">
-            <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <Calendar className="w-12 h-12 text-gray-400" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-800 mb-4">
-              Complete Your Birth Details
-            </h3>
-            <p className="text-gray-600 max-w-md mx-auto mb-8">
-              Please add your birth details above to generate your personalized kundli chart and astrological analysis.
-            </p>
-          </div>
-        )}
-
-        {/* Astrological Information */}
-        <div className="mt-12">
-          <h3 className="text-2xl font-bold text-gray-800 mb-6 text-center">
-            Understanding Your Kundli
-          </h3>
-          
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[
-              {
-                title: 'Sun Sign (Rashi)',
-                description: 'Your zodiac sign based on date of birth, representing your core personality.',
-                color: 'from-amber-400 to-amber-600'
-              },
-              {
-                title: 'Moon Sign',
-                description: 'Represents your emotions, mind, and inner self. Changes every 2.5 days.',
-                color: 'from-amber-400 to-amber-600'
-              },
-              {
-                title: 'Ascendant (Lagna)',
-                description: 'Rising sign at time of birth, showing how others perceive you.',
-                color: 'from-amber-400 to-amber-600'
-              },
-              {
-                title: 'Planetary Positions',
-                description: 'Positions of planets at birth time influencing different life aspects.',
-                color: 'from-amber-400 to-amber-600'
-              }
-            ].map((item, index) => (
-              <div
-                key={index}
-                className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-shadow duration-300"
-              >
-                <div className={`w-12 h-12 bg-gradient-to-r ${item.color} rounded-lg flex items-center justify-center text-white text-2xl font-bold mb-4`}>
-                  {index + 1}
-                </div>
-                <h4 className="font-bold text-gray-800 mb-2">{item.title}</h4>
-                <p className="text-gray-600 text-sm">{item.description}</p>
+              <div className="md:col-span-5">
+                <KundliMiniChart compact />
               </div>
-            ))}
+            </div>
+          </RevealSection>
+        )}
+
+        {/* Reference Guide */}
+        <div className="mt-14 pt-12 border-t border-[rgba(237,227,206,0.08)]">
+          <div className="mb-8">
+            <RevealText inView className="vv-mono text-[11px] uppercase tracking-[0.16em] text-[#c8a25f] mb-2">
+              Reference Guide
+            </RevealText>
+            <h2 className="vv-serif text-3xl font-normal text-[#f5efe6]">
+              Understanding your Kundli
+            </h2>
           </div>
+
+          <StaggerGroup className="grid md:grid-cols-2 lg:grid-cols-4 gap-4" stagger={0.07}>
+            {fundamentals.map((item) => (
+              <StaggerItem key={item.index}>
+                <div className="vv-card-interactive rounded-xl p-5 h-full">
+                  <span className="vv-mono text-[11px] text-[#c8a25f] block mb-3">
+                    {item.index}
+                  </span>
+                  <h3 className="text-[15px] font-medium text-[#f5efe6] mb-1.5">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs text-[#b7aea0] leading-relaxed">{item.description}</p>
+                </div>
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
         </div>
       </div>
     </div>

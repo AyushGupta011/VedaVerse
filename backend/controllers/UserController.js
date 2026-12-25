@@ -20,7 +20,7 @@ export const registerUser = async (req, res) => {
     const { name, email, password ,phone} = req.body;
    
         const existingUser = await User.findOne({ email });
-        console.log('Existing user:', existingUser);
+     
         if (existingUser) {
             return res.status(400).json({ message: 'User already exists' });
         }
@@ -168,7 +168,7 @@ export const googleLogin = async (req, res) => {
                 secure: false,
                 sameSite: 'Lax',
             });
-console.log('Google login successful for user:', user.email);
+
            return res.status(isNewUser ? 201 : 200).json({ message:isNewUser ? 'User registered successfully' : 'User logged in successfully', token, user:{
             id: user._id,
             name: user.name,

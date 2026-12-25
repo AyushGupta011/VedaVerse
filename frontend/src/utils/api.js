@@ -137,4 +137,11 @@ export const kundaliAPI = {
   saveKundali: (data) => api.post('/api/kundali/save-kundali', data)
 };
 
+export const callsAPI = {
+  start: (data) => api.post('/api/calls/start', data),
+  queryRag: (callId, query) => api.post(`/api/calls/${callId}/rag`, { query }),
+  end: (callId, data) => api.post(`/api/calls/${callId}/end`, data),
+  getHistory: () => api.get('/api/calls/history')
+};
+
 export default api;

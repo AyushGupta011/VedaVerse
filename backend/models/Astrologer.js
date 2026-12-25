@@ -31,9 +31,12 @@ const astrologerSchema = new mongoose.Schema({
   },
   createdAt: { type: Date, default: Date.now }
 
-
-
-
 });
+
+astrologerSchema.index({ isOnline: 1, isAvailable: 1, rating: -1 });
+astrologerSchema.index({ specializations: 1, rating: -1 });
+astrologerSchema.index({ languages: 1, isOnline: 1 });
+astrologerSchema.index({ pricePerMinute: 1 });
+astrologerSchema.index({ experience: -1 });
 
 export default mongoose.model('Astrologer', astrologerSchema);

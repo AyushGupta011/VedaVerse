@@ -1,12 +1,13 @@
 
 import express from "express";
 import authMiddleware from "../middleware/auth.js";
+import { chatMessageLimiter } from "../middleware/rateLimiter.js";
 import { ChatController, endChatController, getChatController, getChatHistoryController, sendMessageController, submitReviewController } from "../controllers/ChatController.js";
 
 const router = express.Router();
 
 router.post("/start",authMiddleware,ChatController)
-router.post('/:chatId/message',authMiddleware,sendMessageController);
+router.post('/:chatId/message',authMiddleware,chatMessageLimiter,sendMessageController);
 
 router.get('/history',authMiddleware,getChatHistoryController);
 router.get('/:chatId',authMiddleware,getChatController);

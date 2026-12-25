@@ -1,42 +1,59 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { MessageSquare, Clock, Star, Loader2, AlertCircle } from 'lucide-react';
+import {
+  MessageSquare,
+  Clock,
+  Star,
+  Loader2,
+  Volume2,
+  ShieldCheck,
+  Compass,
+  ArrowUpRight,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import ChatInterface from '../components/chat/ChatInterface';
-import { chatAPI, astrologersAPI } from '../utils/api';
+import { ZodiacWheel } from '../components/chat/CosmicThinking';
+import { KundliMiniChart } from '../components/astrology/CelestialArt';
+import {
+  HairlineDraw,
+  RevealSection,
+  RevealText,
+  RevealWords,
+} from '../components/common/MotionPrimitives';
+import { chatAPI } from '../utils/api';
 import { useAuth } from '../utils/auth';
 
 const Chat = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  
+
   const [chatHistory, setChatHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedChat, setSelectedChat] = useState(null);
+  const [selectedChat] = useState(null);
   const [astrologerIdFromUrl, setAstrologerIdFromUrl] = useState(null);
   const [isStartingChat, setIsStartingChat] = useState(false);
+  const [showAllPastChats, setShowAllPastChats] = useState(false);
 
   useEffect(() => {
     const astrologerId = searchParams.get('astrologer');
     if (astrologerId) {
       setAstrologerIdFromUrl(astrologerId);
     }
-    
+
     if (user) {
       fetchChatHistory();
     }
   }, [user, searchParams]);
 
-  // Refetch chat history when user navigates back to this page
   useEffect(() => {
     const handleFocus = () => {
       if (user && !selectedChat) {
         fetchChatHistory();
       }
     };
-    
+
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
   }, [user, selectedChat]);
@@ -70,344 +87,297 @@ const Chat = () => {
     }
   };
 
-  const handleSelectChat = (chat) => {
-    setSelectedChat(chat);
-  };
-
   const formatTime = (dateString) => {
     const date = new Date(dateString);
     const now = new Date();
     const diffMs = now - date;
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
-    if (diffDays === 0) {
-      return 'Today';
-    } else if (diffDays === 1) {
-      return 'Yesterday';
-    } else if (diffDays < 7) {
-      return `${diffDays} days ago`;
-    } else {
-      return date.toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short'
-      });
-    }
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   };
 
   const getLastMessage = (chat) => {
-    if (!chat.messages || chat.messages.length === 0) {
-      return 'No messages yet';
-    }
+    if (!chat.messages || chat.messages.length === 0) return 'No messages yet';
     const lastMsg = chat.messages[chat.messages.length - 1];
-    return lastMsg.message.length > 50 
-      ? lastMsg.message.substring(0, 50) + '...' 
+    return lastMsg.message.length > 56
+      ? lastMsg.message.substring(0, 56) + '...'
       : lastMsg.message;
   };
 
-  const activeChats = chatHistory.filter(chat => chat.status === 'active');
-  const pastChats = chatHistory.filter(chat => chat.status !== 'active');
+  const activeChats = chatHistory.filter((chat) => chat.status === 'active');
+  const pastChats = chatHistory.filter((chat) => chat.status !== 'active');
+  const visiblePastChats = showAllPastChats ? pastChats : pastChats.slice(0, 5);
 
-  // If we have a direct chat ID in URL, show that chat
   if (window.location.pathname.includes('/chat/') && window.location.pathname !== '/chat') {
     return <ChatInterface />;
   }
 
   return (
-    <div className="min-h-screen pt-20 bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
+    <div className="vv-page min-h-screen pt-16 pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-800 mb-2">Chat</h1>
-          <p className="text-gray-600">
-            Connect with astrologers for personalized guidance
-          </p>
+        <div className="pb-8 mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <RevealText className="vv-mono text-[11px] uppercase tracking-[0.16em] text-[#c8a25f] mb-2">
+                Workspace
+              </RevealText>
+              <h1 className="vv-serif text-4xl sm:text-5xl font-normal text-[#f5efe6]">
+                <RevealText delay={0.08}>Consultations</RevealText>
+              </h1>
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.18 }}
+                className="text-sm text-[#b7aea0] mt-1.5"
+              >
+                Resume active sessions or revisit transcripts from past readings.
+              </motion.p>
+            </div>
+            <button
+              onClick={() => navigate('/astrologers')}
+              className="vv-btn-gold inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-sm shrink-0 cursor-pointer"
+            >
+              New consultation
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          </div>
+          <HairlineDraw delay={0.22} className="mt-8" />
         </div>
 
-        {/* Main Content */}
-        <div className="flex flex-col lg:flex-row gap-8">
-          {/* Left Column - Chat List */}
-          <div className="lg:w-96 flex-shrink-0">
-            {/* Start New Chat Card */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+          {/* Left Column - Conversations List */}
+          <div className="lg:col-span-4 space-y-6">
             {astrologerIdFromUrl && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-gradient-to-r from-yellow-500 to-orange-500 rounded-2xl p-6 mb-6 text-white"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-bold text-lg">Ready to Chat?</h3>
-                  <MessageSquare className="w-6 h-6" />
-                </div>
-                <p className="mb-6 text-white/90">
-                  Start a new chat session with your selected astrologer
+              <div className="vv-panel rounded-xl p-5 border-[rgba(200,162,95,0.35)]">
+                <h3 className="vv-serif text-xl text-[#f5efe6] mb-1">Start selected session</h3>
+                <p className="text-xs text-[#b7aea0] mb-4 leading-relaxed">
+                  Begin a new text and voice consultation with your chosen astrologer.
                 </p>
                 <button
                   onClick={() => handleStartChat(astrologerIdFromUrl)}
                   disabled={isStartingChat}
-                  className="w-full bg-white text-yellow-600 font-bold py-3 rounded-lg hover:bg-gray-100 transition-colors flex items-center justify-center"
+                  className="vv-btn-gold w-full py-2.5 rounded-lg text-sm flex items-center justify-center cursor-pointer"
                 >
                   {isStartingChat ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                      Starting Chat...
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      Starting...
                     </>
                   ) : (
-                    'Start Chat Session'
+                    'Start session'
                   )}
                 </button>
-              </motion.div>
+              </div>
             )}
 
             {/* Active Chats */}
-            <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-gray-800">Active Chats</h3>
-                <span className="bg-yellow-100 text-yellow-800 text-xs font-medium px-2 py-1 rounded">
-                  {activeChats.length}
-                </span>
+            <div className="vv-panel rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-[rgba(237,227,206,0.08)] flex items-center justify-between bg-[#110f0d]">
+                <h2 className="vv-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#c8a25f]">
+                  Active
+                </h2>
+                <span className="vv-mono text-xs text-[#f5efe6]">{activeChats.length}</span>
               </div>
-              
+
               {isLoading ? (
-                <div className="text-center py-8">
-                  <Loader2 className="w-8 h-8 text-yellow-500 animate-spin mx-auto mb-4" />
-                  <p className="text-gray-600">Loading chats...</p>
+                <div className="py-10 flex flex-col items-center">
+                  <ZodiacWheel size={32} className="mb-2" />
+                  <p className="vv-mono text-[11px] text-[#7d7468]">LOADING</p>
                 </div>
               ) : activeChats.length === 0 ? (
-                <div className="text-center py-8">
-                  <MessageSquare className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-600">No active chats</p>
-                  <p className="text-gray-400 text-sm mt-1">
-                    Start a new chat from astrologers page
+                <div className="py-10 px-4 text-center">
+                  <MessageSquare className="w-5 h-5 text-[#5c554c] mx-auto mb-2" />
+                  <p className="text-sm font-medium text-[#f5efe6]">No active sessions</p>
+                  <p className="text-xs text-[#7d7468] mt-0.5">
+                    Pick an astrologer to begin.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="divide-y divide-[rgba(237,227,206,0.07)]">
                   {activeChats.map((chat) => (
-                    <motion.div
+                    <button
                       key={chat._id}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
+                      type="button"
                       onClick={() => navigate(`/chat/${chat._id}`)}
-                      className="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors"
+                      className="w-full text-left p-4 hover:bg-[#1b1916] transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={chat.astrologerId?.profileImage}
-                            alt={chat.astrologerId?.name}
-                            loading="lazy"
-                            className="w-10 h-10 rounded-full object-cover"
-                          />
-                          <div>
-                            <h4 className="font-medium text-gray-800">
-                              {chat.astrologerId?.name}
-                            </h4>
-                            <div className="flex items-center gap-1">
-                              <div className="w-2 h-2 rounded-full bg-green-500" />
-                              <span className="text-xs text-gray-500">Online</span>
-                            </div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="relative shrink-0">
+                            <img
+                              src={chat.astrologerId?.profileImage}
+                              alt={chat.astrologerId?.name}
+                              loading="lazy"
+                              className="w-9 h-9 rounded-full object-cover border border-[rgba(200,162,95,0.35)]"
+                            />
+                            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#141210]" />
                           </div>
+                          <span className="text-sm font-medium text-[#f5efe6] truncate">
+                            {chat.astrologerId?.name}
+                          </span>
                         </div>
-                        <div className="text-right">
-                          <div className="text-xs text-gray-500">
-                            {formatTime(chat.startTime)}
-                          </div>
-                          <div className="text-xs font-medium text-yellow-600">
-                            ₹{chat.astrologerId?.pricePerMinute}/min
-                          </div>
-                        </div>
+                        <span className="vv-mono text-[11px] text-[#d9b878] shrink-0 ml-2">
+                          ₹{chat.astrologerId?.pricePerMinute}/m
+                        </span>
                       </div>
-                      <p className="text-sm text-gray-600 truncate">
-                        {getLastMessage(chat)}
-                      </p>
-                    </motion.div>
+                      <div className="flex items-center justify-between gap-2 pl-11">
+                        <p className="text-xs text-[#b7aea0] truncate">{getLastMessage(chat)}</p>
+                        <span className="vv-mono text-[10px] text-[#7d7468] shrink-0">
+                          {formatTime(chat.startTime)}
+                        </span>
+                      </div>
+                    </button>
                   ))}
                 </div>
               )}
             </div>
 
             {/* Past Chats */}
-            <div className="bg-white rounded-xl shadow-lg p-6">
-              <h3 className="font-bold text-gray-800 mb-4">Past Chats</h3>
-              
+            <div className="vv-panel rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-[rgba(237,227,206,0.08)] flex items-center justify-between bg-[#110f0d]">
+                <h2 className="vv-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#7d7468]">
+                  History
+                </h2>
+                <span className="vv-mono text-xs text-[#7d7468]">{pastChats.length}</span>
+              </div>
+
               {pastChats.length === 0 ? (
-                <div className="text-center py-8">
-                  <Clock className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-600">No past chats</p>
+                <div className="py-10 px-4 text-center">
+                  <Clock className="w-5 h-5 text-[#5c554c] mx-auto mb-2" />
+                  <p className="text-sm text-[#7d7468]">No past sessions yet</p>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {pastChats.slice(0, 5).map((chat) => (
-                    <div
-                      key={chat._id}
-                      onClick={() => navigate(`/chat/${chat._id}`)}
-                      className="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={chat.astrologerId?.profileImage}
-                            alt={chat.astrologerId?.name}
-                            loading="lazy"
-                            className="w-10 h-10 rounded-full object-cover"
-                          />
-                          <div>
-                            <h4 className="font-medium text-gray-800">
+                <>
+                  <div className="divide-y divide-[rgba(237,227,206,0.07)]">
+                    {visiblePastChats.map((chat) => (
+                      <button
+                        key={chat._id}
+                        type="button"
+                        onClick={() => navigate(`/chat/${chat._id}`)}
+                        className="w-full text-left p-4 hover:bg-[#1b1916] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={chat.astrologerId?.profileImage}
+                              alt={chat.astrologerId?.name}
+                              loading="lazy"
+                              className="w-8 h-8 rounded-full object-cover border border-[rgba(237,227,206,0.12)] shrink-0"
+                            />
+                            <span className="text-sm font-medium text-[#f5efe6] truncate">
                               {chat.astrologerId?.name}
-                            </h4>
-                            <div className="flex items-center gap-1">
-                              <Star className="w-3 h-3 text-yellow-500 fill-current" />
-                              <span className="text-xs text-gray-500">
-                                {chat.astrologerId?.rating}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {formatTime(chat.endTime || chat.startTime)}
-                        </div>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <p className="text-sm text-gray-600 truncate flex-1 mr-4">
-                          {getLastMessage(chat)}
-                        </p>
-                        {chat.rating && (
-                          <div className="flex items-center text-xs">
-                            <span className="text-yellow-600 font-medium">
-                              Rated {chat.rating}/5
                             </span>
                           </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {pastChats.length > 5 && (
-                <button
-                  onClick={() => {}}
-                  className="w-full mt-4 py-2 text-center text-yellow-600 hover:text-yellow-700 font-medium"
-                >
-                  View All ({pastChats.length})
-                </button>
+                          <span className="vv-mono text-[10px] text-[#7d7468] shrink-0 ml-2">
+                            {formatTime(chat.endTime || chat.startTime)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pl-10">
+                          <p className="text-xs text-[#7d7468] truncate">{getLastMessage(chat)}</p>
+                          {chat.rating && (
+                            <span className="inline-flex items-center gap-0.5 vv-mono text-[10px] text-[#d9b878] shrink-0">
+                              <Star className="w-3 h-3 fill-[#c8a25f] text-[#c8a25f]" />
+                              {chat.rating}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  {pastChats.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllPastChats((prev) => !prev)}
+                      className="w-full py-2.5 text-xs font-medium text-[#d4b06c] hover:text-[#e2c68c] border-t border-[rgba(237,227,206,0.08)] hover:bg-[#1b1916] transition-colors cursor-pointer"
+                    >
+                      {showAllPastChats ? 'Show less' : `View all ${pastChats.length} sessions`}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
 
-          {/* Right Column - Chat Interface or Welcome */}
-          <div className="flex-1">
+          {/* Right Column - Welcome Panel with Interactive Kundli */}
+          <div className="lg:col-span-8">
             {selectedChat ? (
               <ChatInterface chatId={selectedChat._id} />
             ) : (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-2xl shadow-xl p-8 h-full"
+              <RevealSection
+                y={18}
+                className="vv-panel rounded-2xl p-6 sm:p-10 h-full flex flex-col justify-between"
               >
-                <div className="text-center max-w-2xl mx-auto py-12">
-                  <div className="w-24 h-24 bg-gradient-to-r from-yellow-400 to-orange-500 rounded-full flex items-center justify-center mx-auto mb-8">
-                    <MessageSquare className="w-12 h-12 text-white" />
-                  </div>
-                  
-                  <h2 className="text-3xl font-bold text-gray-800 mb-4">
-                    Welcome to VedaVerse Chat
-                  </h2>
-                  
-                  <p className="text-gray-600 text-lg mb-8">
-                    Connect with expert astrologers for personalized guidance on love, career, health, and more.
-                    Start by selecting a chat from the left or begin a new conversation.
-                  </p>
+                <div className="grid md:grid-cols-12 gap-8 items-center">
+                  <div className="md:col-span-7">
+                    <p className="vv-mono text-[10px] uppercase tracking-[0.16em] text-[#c8a25f] mb-2">
+                      Private Reading Room
+                    </p>
+                    <h2 className="vv-serif text-3xl sm:text-4xl font-normal text-[#f5efe6] leading-tight mb-3">
+                      <RevealWords text="Vedic consultations in" inView={false} delay={0.12} stagger={0.06} />{' '}
+                      <RevealText delay={0.28}>
+                        <span className="italic text-[#d4b06c]">text and voice.</span>
+                      </RevealText>
+                    </h2>
+                    <p className="text-sm text-[#b7aea0] leading-relaxed mb-7">
+                      Open an active thread from the left or choose a specialist. Responses draw from birth details, classical house placements, and retrieved Vedic knowledge.
+                    </p>
 
-                  <div className="grid md:grid-cols-3 gap-6 mb-12">
-                    {[
-                      {
-                        icon: '💬',
-                        title: 'Live Chat',
-                        description: 'Instant messaging with real astrologers'
-                      },
-                      {
-                        icon: '🎯',
-                        title: 'Personalized',
-                        description: 'Guidance based on your birth chart'
-                      },
-                      {
-                        icon: '🔒',
-                        title: 'Private & Secure',
-                        description: 'Your conversations are confidential'
-                      }
-                    ].map((feature, index) => (
-                      <div key={index} className="text-center p-6 bg-gray-50 rounded-xl">
-                        <div className="text-3xl mb-4">{feature.icon}</div>
-                        <h4 className="font-bold text-gray-800 mb-2">{feature.title}</h4>
-                        <p className="text-gray-600 text-sm">{feature.description}</p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                    <button
-                      onClick={() => navigate('/astrologers')}
-                      className="px-8 py-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-bold rounded-lg hover:shadow-lg hover:scale-105 transition-all duration-300"
-                    >
-                      Browse Astrologers
-                    </button>
-                    {activeChats.length > 0 && (
+                    <div className="flex flex-wrap gap-3">
                       <button
-                        onClick={() => activeChats[0] && navigate(`/chat/${activeChats[0]._id}`)}
-                        className="px-8 py-3 border-2 border-yellow-500 text-yellow-600 font-bold rounded-lg hover:bg-yellow-50 transition-colors"
+                        onClick={() => navigate('/astrologers')}
+                        className="vv-btn-gold px-5 py-2.5 rounded-lg text-sm cursor-pointer"
                       >
-                        Continue Latest Chat
+                        Browse astrologers
                       </button>
-                    )}
+                      {activeChats.length > 0 && (
+                        <button
+                          onClick={() => navigate(`/chat/${activeChats[0]._id}`)}
+                          className="vv-btn-ghost px-5 py-2.5 rounded-lg text-sm font-medium cursor-pointer"
+                        >
+                          Resume latest session
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-5">
+                    <KundliMiniChart compact />
                   </div>
                 </div>
 
-                {/* Tips Section */}
-                <div className="mt-12 pt-8 border-t border-gray-200">
-                  <h3 className="text-xl font-bold text-gray-800 mb-6 text-center">
-                    Tips for Better Consultation
-                  </h3>
-                  <div className="grid md:grid-cols-2 gap-6">
-                    <div className="flex items-start gap-4 p-4 bg-blue-50 rounded-xl">
-                      <AlertCircle className="w-6 h-6 text-blue-600 flex-shrink-0 mt-1" />
-                      <div>
-                        <h4 className="font-bold text-gray-800 mb-2">Prepare Your Questions</h4>
-                        <p className="text-gray-600 text-sm">
-                          Have specific questions ready to make the most of your consultation time.
-                        </p>
+                <div className="grid sm:grid-cols-3 gap-5 pt-8 mt-8 border-t border-[rgba(237,227,206,0.08)]">
+                  {[
+                    {
+                      icon: Volume2,
+                      title: 'Spoken replies',
+                      desc: 'Inline waveform playback with auto-play and mute controls.',
+                    },
+                    {
+                      icon: Compass,
+                      title: 'Chart-grounded',
+                      desc: 'Incorporates saved birth details and Vedic knowledge.',
+                    },
+                    {
+                      icon: ShieldCheck,
+                      title: 'Private ledger',
+                      desc: 'Per-minute tracking with transcripts isolated to your account.',
+                    },
+                  ].map((item, i) => {
+                    const Icon = item.icon;
+                    return (
+                      <div key={i}>
+                        <Icon className="w-4 h-4 text-[#c8a25f] mb-2" />
+                        <h3 className="text-sm font-medium text-[#f5efe6] mb-1">{item.title}</h3>
+                        <p className="text-xs text-[#7d7468] leading-relaxed">{item.desc}</p>
                       </div>
-                    </div>
-                    <div className="flex items-start gap-4 p-4 bg-green-50 rounded-xl">
-                      <AlertCircle className="w-6 h-6 text-green-600 flex-shrink-0 mt-1" />
-                      <div>
-                        <h4 className="font-bold text-gray-800 mb-2">Share Birth Details</h4>
-                        <p className="text-gray-600 text-sm">
-                          Provide accurate birth date, time, and place for precise astrological analysis.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-4 p-4 bg-purple-50 rounded-xl">
-                      <AlertCircle className="w-6 h-6 text-purple-600 flex-shrink-0 mt-1" />
-                      <div>
-                        <h4 className="font-bold text-gray-800 mb-2">Be Open Minded</h4>
-                        <p className="text-gray-600 text-sm">
-                          Astrology provides guidance, not absolute predictions. Keep an open mind.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-4 p-4 bg-yellow-50 rounded-xl">
-                      <AlertCircle className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-1" />
-                      <div>
-                        <h4 className="font-bold text-gray-800 mb-2">Follow Up</h4>
-                        <p className="text-gray-600 text-sm">
-                          You can always schedule follow-up sessions for additional guidance.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })}
                 </div>
-              </motion.div>
+              </RevealSection>
             )}
           </div>
         </div>

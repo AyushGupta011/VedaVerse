@@ -1,8 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Filter, X, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Search, SlidersHorizontal, X, ChevronDown, ChevronUp } from 'lucide-react';
 import AstrologerCard from '../components/astrologers/AstrologerCard';
 import FilterPanel from '../components/astrologers/FilterPanel';
+import {
+  HairlineDraw,
+  RevealText,
+  StaggerGroup,
+  StaggerItem,
+} from '../components/common/MotionPrimitives';
 import { astrologersAPI } from '../utils/api';
 
 const Astrologers = () => {
@@ -15,12 +21,11 @@ const Astrologers = () => {
     specialization: [],
     expertise: [],
     language: [],
-    isOnline: null
+    isOnline: null,
   });
 
   const [sortBy, setSortBy] = useState('rating');
 
-  /* ================= FETCH FROM BACKEND ================= */
   useEffect(() => {
     fetchAstrologers();
   }, [filters, sortBy, searchQuery]);
@@ -32,19 +37,14 @@ const Astrologers = () => {
 
       if (filters.specialization.length)
         params.append('specializations', filters.specialization.join(','));
-
       if (filters.expertise.length)
         params.append('expertise', filters.expertise.join(','));
-
       if (filters.language.length)
         params.append('languages', filters.language.join(','));
-
       if (filters.isOnline !== null)
         params.append('isOnline', filters.isOnline);
-
       if (sortBy)
         params.append('sortBy', sortBy);
-
       if (searchQuery)
         params.append('search', searchQuery);
 
@@ -57,9 +57,8 @@ const Astrologers = () => {
     }
   };
 
-  /* ================= FILTER HANDLERS ================= */
   const handleFilterChange = (filterName, value) => {
-    setFilters(prev => ({ ...prev, [filterName]: value }));
+    setFilters((prev) => ({ ...prev, [filterName]: value }));
   };
 
   const clearAllFilters = () => {
@@ -67,83 +66,101 @@ const Astrologers = () => {
       specialization: [],
       expertise: [],
       language: [],
-      isOnline: null
+      isOnline: null,
     });
     setSearchQuery('');
     setSortBy('rating');
   };
 
-  const hasActiveFilters =
-    filters.specialization.length > 0 ||
-    filters.expertise.length > 0 ||
-    filters.language.length > 0 ||
-    filters.isOnline !== null ||
-    searchQuery ||
-    sortBy !== 'rating';
+  const activeFilterCount =
+    filters.specialization.length +
+    filters.expertise.length +
+    filters.language.length +
+    (filters.isOnline !== null ? 1 : 0);
 
-  /* ================= UI ================= */
+  const hasActiveFilters = activeFilterCount > 0 || Boolean(searchQuery) || sortBy !== 'rating';
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
-
+    <div className="vv-page min-h-screen pt-16 pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl md:text-4xl mt-20 font-bold text-gray-800 mb-2">
-            Our Expert Astrologers
-          </h1>
-          <p className="text-gray-600">
-            Connect with verified astrologers specializing in various fields
-          </p>
+        <div className="pb-8 mb-8">
+          <RevealText className="vv-mono text-[11px] uppercase tracking-[0.16em] text-[#c8a25f] mb-2">
+            Directory
+          </RevealText>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h1 className="vv-serif text-4xl sm:text-5xl font-normal text-[#f5efe6]">
+                <RevealText delay={0.08}>Astrologers</RevealText>
+              </h1>
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.18 }}
+                className="text-sm text-[#b7aea0] mt-1.5"
+              >
+                Filter Vedic specialists by discipline, language, experience, and live availability.
+              </motion.p>
+            </div>
+            {!isLoading && (
+              <p className="vv-mono text-xs text-[#7d7468]">
+                {astrologers.length} {astrologers.length === 1 ? 'SPECIALIST' : 'SPECIALISTS'}
+              </p>
+            )}
+          </div>
+          <HairlineDraw delay={0.22} className="mt-8" />
         </div>
 
-        {/* Search & Filters */}
-        <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-          <div className="flex flex-col md:flex-row gap-4 justify-between">
-
-            {/* Search */}
-            <div className="flex-1 max-w-xl relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+        {/* Search & Filter Toolbar */}
+        <div className="vv-panel rounded-xl p-3 mb-6">
+          <div className="flex flex-col md:flex-row gap-2.5 justify-between">
+            <div className="flex-1 relative">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7d7468]" />
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search astrologers..."
-                className="w-full pl-12 pr-10 py-3 border rounded-lg focus:ring-2 focus:ring-yellow-200"
+                placeholder="Search by name, expertise, or focus area..."
+                className="w-full pl-10 pr-9 py-2.5 text-sm bg-[#1b1916] border border-[rgba(237,227,206,0.09)] rounded-lg text-[#f5efe6] placeholder:text-[#7d7468] focus:outline-none focus:border-[rgba(200,162,95,0.45)] transition-colors"
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7d7468] hover:text-[#f5efe6] cursor-pointer"
+                  aria-label="Clear search"
                 >
-                  <X className="w-4 h-4 text-gray-400" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
 
-            {/* Filter Buttons */}
-            <div className="flex gap-3">
+            <div className="flex gap-2">
               <button
-                onClick={() => setShowFilters(!showFilters)}
-                className="flex items-center gap-2 px-5 py-3 bg-yellow-500 text-white rounded-lg"
+                type="button"
+                onClick={() => setShowFilters((prev) => !prev)}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-colors cursor-pointer ${
+                  showFilters || activeFilterCount > 0
+                    ? 'bg-[rgba(200,162,95,0.14)] text-[#d9b878] border-[rgba(200,162,95,0.4)]'
+                    : 'bg-[#1b1916] text-[#f5efe6] border-[rgba(237,227,206,0.1)] hover:border-[rgba(237,227,206,0.22)]'
+                }`}
               >
-                <Filter className="w-5 h-5" />
+                <SlidersHorizontal className="w-4 h-4" />
                 Filters
-                {hasActiveFilters && (
-                  <span className="bg-white text-yellow-600 px-2 rounded-full text-xs">
-                    {filters.specialization.length +
-                      filters.expertise.length +
-                      filters.language.length +
-                      (filters.isOnline !== null ? 1 : 0)}
+                {activeFilterCount > 0 && (
+                  <span className="vv-mono px-1.5 py-0.5 rounded bg-[rgba(200,162,95,0.22)] text-[10px] font-medium">
+                    {activeFilterCount}
                   </span>
                 )}
-                {showFilters ? <ChevronUp /> : <ChevronDown />}
+                {showFilters ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
 
               {hasActiveFilters && (
                 <button
+                  type="button"
                   onClick={clearAllFilters}
-                  className="px-5 py-3 bg-gray-100 rounded-lg"
+                  className="px-3.5 py-2.5 rounded-lg text-sm font-medium text-[#b7aea0] hover:text-[#f5efe6] hover:bg-[#1b1916] transition-colors cursor-pointer"
                 >
-                  Clear All
+                  Reset
                 </button>
               )}
             </div>
@@ -157,6 +174,7 @@ const Astrologers = () => {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
               className="mb-6 overflow-hidden"
             >
               <FilterPanel
@@ -169,38 +187,47 @@ const Astrologers = () => {
           )}
         </AnimatePresence>
 
-        {/* Content */}
+        {/* Grid */}
         {isLoading ? (
-          <div className="flex flex-col items-center py-20 bg-white rounded-xl shadow">
-            <Loader2 className="w-10 h-10 animate-spin text-yellow-500" />
-            <p className="mt-4 text-gray-600">Loading astrologers...</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="vv-card rounded-xl p-5 animate-pulse space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-[#1b1916]" />
+                  <div className="space-y-2 flex-1">
+                    <div className="h-4 w-32 bg-[#1b1916] rounded" />
+                    <div className="h-3 w-20 bg-[#1b1916] rounded" />
+                  </div>
+                </div>
+                <div className="h-10 bg-[#1b1916] rounded" />
+                <div className="h-9 bg-[#1b1916] rounded-lg" />
+              </div>
+            ))}
           </div>
         ) : astrologers.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-xl shadow">
-            <h3 className="text-xl font-bold">No astrologers found</h3>
-            <p className="text-gray-600 mt-2">Try changing filters</p>
+          <div className="vv-card rounded-xl py-16 px-4 text-center">
+            <h3 className="vv-serif text-2xl text-[#f5efe6]">No matching astrologers</h3>
+            <p className="text-sm text-[#7d7468] mt-1 mb-5">
+              Try adjusting your search query or clearing active filters.
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="vv-btn-ghost px-4 py-2 rounded-lg text-sm font-medium cursor-pointer"
+              >
+                Reset filters
+              </button>
+            )}
           </div>
         ) : (
-          <>
-            <h2 className="text-xl font-bold mb-4">
-              {astrologers.length} Astrologers Found
-            </h2>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-              <AnimatePresence>
-                {astrologers.map((astrologer, i) => (
-                  <motion.div
-                    key={astrologer._id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.04 }}
-                  >
-                    <AstrologerCard astrologer={astrologer} />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-          </>
+          <StaggerGroup className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" stagger={0.055}>
+            {astrologers.map((astrologer) => (
+              <StaggerItem key={astrologer._id} className="h-full">
+                <AstrologerCard astrologer={astrologer} />
+              </StaggerItem>
+            ))}
+          </StaggerGroup>
         )}
       </div>
     </div>

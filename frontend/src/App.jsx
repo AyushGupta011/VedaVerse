@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from 'styled-components';
+import { MotionConfig } from 'framer-motion';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './utils/auth';
 import theme from './styles/theme';
@@ -27,29 +28,41 @@ const PrivateRoute = ({ children }) => {
 
 function App() {
   return (
-    <ThemeProvider theme={theme}>
-      <AuthProvider>
-        <Toaster position="top-right" />
-        <Router>
-          <div className="app-container">
-            <Navbar />
-            <main className="main-content">
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/astrologers" element={<Astrologers />} />
-                <Route path="/chat" element={<PrivateRoute><Chat /></PrivateRoute>} />
-                <Route path="/chat/:chatId" element={<PrivateRoute><Chat /></PrivateRoute>} />
-                <Route path="/kundli" element={<PrivateRoute><Kundli /></PrivateRoute>} />
-                <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/forgot-password" element={<ForgotPassword />} />
-              </Routes>
-            </main>
-            <Footer />
-          </div>
-        </Router>
-      </AuthProvider>
-    </ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider theme={theme}>
+        <AuthProvider>
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              style: {
+                background: '#1b1916',
+                color: '#f5efe6',
+                border: '1px solid rgba(200, 162, 95, 0.3)',
+                fontSize: '13px',
+              },
+            }}
+          />
+          <Router>
+            <div className="app-container bg-[#0d0c0b]">
+              <Navbar />
+              <main className="main-content">
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/astrologers" element={<Astrologers />} />
+                  <Route path="/chat" element={<PrivateRoute><Chat /></PrivateRoute>} />
+                  <Route path="/chat/:chatId" element={<PrivateRoute><Chat /></PrivateRoute>} />
+                  <Route path="/kundli" element={<PrivateRoute><Kundli /></PrivateRoute>} />
+                  <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
+                </Routes>
+              </main>
+              <Footer />
+            </div>
+          </Router>
+        </AuthProvider>
+      </ThemeProvider>
+    </MotionConfig>
   );
 }
 

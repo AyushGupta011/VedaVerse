@@ -1,210 +1,224 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Menu, X, User, MessageSquare, Home, Users, Calendar, LogOut, UserCircle } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Menu, X, LogOut, Wallet, Compass, MessageSquare, Users, Home, User } from 'lucide-react';
 import { useAuth } from '../../utils/auth';
-import styled from 'styled-components';
 
-const NavContainer = styled.nav`
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  z-index: 2000;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  background: rgba(20, 20, 35, 0.55);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  transform: translateZ(0);
-`;
-
-// 3D logo container
-const Logo3D = styled(motion.div)`
-  width: 55px;
-  height: 55px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #fd8d00, #ffb444);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  box-shadow: 
-    0 8px 20px rgba(253, 141, 0, 0.5),
-    inset 0 0 12px rgba(255,255,255,0.4);
-  transform-style: preserve-3d;
-`;
-
-const NavLink = styled(motion.div)`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 18px;
-  border-radius: 10px;
-  color: #d1d5db;
-  cursor: pointer;
-  font-weight: 500;
-  transition: 0.25s ease;
-
-  &:hover {
-    color: #ffb444;
-    transform: translateY(-3px);
-  }
-`;
+const BrandMark = () => (
+  <div className="w-8 h-8 rounded-lg bg-[#1b1916] border border-[rgba(200,162,95,0.4)] flex items-center justify-center shrink-0">
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="#d4b06c"
+      strokeWidth="1.4"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.5" strokeOpacity="0.55" />
+      <polygon points="12,5 19,12 12,19 5,12" strokeOpacity="0.7" />
+      <circle cx="12" cy="12" r="1.8" fill="#d4b06c" stroke="none" />
+    </svg>
+  </div>
+);
 
 const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
+    setIsMenuOpen(false);
     logout();
     navigate('/login');
   };
 
+  const navItems = [
+    { label: 'Overview', to: '/', icon: Home },
+    { label: 'Astrologers', to: '/astrologers', icon: Users },
+    { label: 'Kundli', to: '/kundli', icon: Compass },
+    ...(user ? [{ label: 'Messages', to: '/chat', icon: MessageSquare }] : []),
+  ];
+
+  const isActive = (path) => {
+    if (path === '/') return location.pathname === '/';
+    return location.pathname.startsWith(path);
+  };
+
   return (
-    <NavContainer>
-      <div className="container mx-auto px-4">
-        
-        <div className="flex items-center justify-between h-20">
-          
-          {/* 3D LOGO */}
-          <Link to="/" className="flex items-center space-x-3">
-            <Logo3D
-              whileHover={{
-                rotateX: 15,
-                rotateY: -15,
-                scale: 1.12,
-              }}
-              transition={{ type: "spring", stiffness: 150 }}
-            >
-              <span className="text-white text-2xl font-bold">✦</span>
-            </Logo3D>
-
-            <motion.div
-              whileHover={{ scale: 1.05 }}
-              transition={{ type: "spring", stiffness: 120 }}
-            >
-              <h1 className="text-2xl font-extrabold bg-gradient-to-r from-orange-400 to-yellow-300 text-transparent bg-clip-text">
-               VedaVerse
-              </h1>
-              <p className="text-xs text-gray-400">Future • Energy • Alignment</p>
-            </motion.div>
-          </Link>
-
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center space-x-6">
-            <Link to="/"><NavLink whileHover={{  }}>Home</NavLink></Link>
-            <Link to="/astrologers"><NavLink whileHover={{  }}>Astrologers</NavLink></Link>
-            <Link to="/kundli"><NavLink whileHover={{  }}> Kundli</NavLink></Link>
-            {user && <Link to="/chat"><NavLink whileHover={{  }}>Chat</NavLink></Link>}
+    <header className="fixed top-0 left-0 right-0 z-[2000] h-16 bg-[#0d0c0b]/85 backdrop-blur-md border-b border-[rgba(237,227,206,0.09)]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+        {/* Brand */}
+        <Link to="/" className="flex items-center gap-2.5 shrink-0">
+          <BrandMark />
+          <div className="leading-none">
+            <span className="vv-serif text-[22px] font-medium text-[#f5efe6] tracking-wide">
+              VedaVerse
+            </span>
           </div>
+        </Link>
 
-          {/* User Section */}
-          <div className="hidden md:flex items-center space-x-4">
-            {user ? (
-              <>
-                {/* User Badge 3D - Now clickable to Profile */}
-                <Link to="/profile">
-                  <motion.div 
-                    className="flex items-center px-4 py-2 rounded-xl  cursor-pointer"
-              
-                  >
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-orange-400 to-yellow-400 flex items-center justify-center shadow-lg">
-                      <User className="text-white" size={20}/>
-                    </div>
-                    <div className="ml-3">
-                      <p className="text-sm text-white font-semibold">{user.name}</p>
-                      <p className="text-xs text-gray-300">₹ {user.wallet}</p>
-                    </div>
-                  </motion.div>
-                </Link>
-
-                {/* Logout Button */}
-                <motion.button
-                  onClick={handleLogout}
-                  className="px-5 py-2 rounded-xl text-white font-semibold  flex items-center gap-2"
-                
-                >
-                  <LogOut size={17}/> Logout
-                </motion.button>
-              </>
-            ) : (
-              <Link to="/login">
-                <motion.button
-                  className="px-6 py-2 text-yellow-400 font-bold rounded-full border-2 border-yellow-400 shadow-lg"
-                  whileHover={{ scale: 1.08 }}
-                >
-                  Sign In
-                </motion.button>
+        {/* Desktop Nav */}
+        <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
+          {navItems.map((item) => {
+            const active = isActive(item.to);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`relative px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                  active
+                    ? 'text-[#f5efe6] bg-[#1b1916] border border-[rgba(237,227,206,0.1)]'
+                    : 'text-[#b7aea0] hover:text-[#f5efe6] hover:bg-[#141210] border border-transparent'
+                }`}
+              >
+                {item.label}
               </Link>
-            )}
-          </div>
+            );
+          })}
+        </nav>
 
-          {/* Mobile Menu Button */}
-          <button
-            className="md:hidden text-gray-300"
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-          >
-            {isMenuOpen ? <X size={28} /> : <Menu size={28} />}
-          </button>
+        {/* Desktop User Controls */}
+        <div className="hidden md:flex items-center gap-2.5 shrink-0">
+          {user ? (
+            <>
+              <Link
+                to="/profile"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[rgba(200,162,95,0.28)] bg-[rgba(200,162,95,0.08)] hover:bg-[rgba(200,162,95,0.14)] transition-colors text-xs font-medium text-[#d9b878] vv-mono"
+                title="Wallet balance"
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                <span>₹{typeof user.wallet === 'number' ? user.wallet.toLocaleString('en-IN') : '0'}</span>
+              </Link>
+
+              <Link
+                to="/profile"
+                className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-lg border border-transparent hover:border-[rgba(237,227,206,0.1)] hover:bg-[#141210] transition-colors"
+              >
+                <div className="w-7 h-7 rounded-full bg-[#23201c] border border-[rgba(200,162,95,0.35)] text-[#d9b878] text-xs font-semibold flex items-center justify-center">
+                  {user.name ? user.name.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
+                </div>
+                <span className="text-[13px] font-medium text-[#f5efe6] max-w-[120px] truncate">
+                  {user.name}
+                </span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="p-2 rounded-lg text-[#7d7468] hover:text-[#f5efe6] hover:bg-[#1b1916] transition-colors cursor-pointer"
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="px-3.5 py-2 text-[13px] font-medium text-[#b7aea0] hover:text-[#f5efe6] transition-colors"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/astrologers"
+                className="vv-btn-gold px-4 py-2 rounded-lg text-[13px]"
+              >
+                Get started
+              </Link>
+            </>
+          )}
         </div>
 
-        {/* Mobile Menu */}
+        {/* Mobile Menu Button */}
+        <button
+          type="button"
+          className="md:hidden p-2 rounded-lg text-[#b7aea0] hover:text-[#f5efe6] hover:bg-[#1b1916] transition-colors cursor-pointer"
+          onClick={() => setIsMenuOpen((prev) => !prev)}
+          aria-label="Toggle menu"
+        >
+          {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
+      </div>
+
+      {/* Mobile Menu */}
+      <AnimatePresence>
         {isMenuOpen && (
-          <motion.div 
-            initial={{ opacity: 0, y: -20 }} 
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="md:hidden py-4 space-y-4"
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="md:hidden bg-[#141210] border-b border-[rgba(237,227,206,0.1)] px-4 py-4 space-y-1 shadow-2xl"
           >
-            <Link to="/"><NavLink> <Home size={18}/> Home</NavLink></Link>
-            <Link to="/astrologers"><NavLink> <Users size={18}/> Astrologers</NavLink></Link>
-            <Link to="/kundli"><NavLink> <Calendar size={18}/> Kundli</NavLink></Link>
-            {user && <Link to="/chat"><NavLink> <MessageSquare size={18}/> Chat</NavLink></Link>}
-            
-            {/* Add Profile Link in Mobile Menu */}
-            {user && (
-              <Link to="/profile">
-                <NavLink>
-                  <User size={18}/>
-                  Profile
-                </NavLink>
-              </Link>
-            )}
-
-            {!user ? (
-              <Link to="/login">
-                <motion.button
-                  className="w-full py-3 bg-gradient-to-r from-orange-500 to-yellow-500 text-white font-bold rounded-lg shadow-lg"
-                  whileHover={{ scale: 1.02 }}
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item.to);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setIsMenuOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    active ? 'bg-[#1b1916] text-[#d9b878]' : 'text-[#b7aea0] hover:bg-[#1b1916]/60'
+                  }`}
                 >
-                  Sign In
-                </motion.button>
-              </Link>
-            ) : (
-              <div className="space-y-3">
-                {/* User Info in Mobile Menu */}
-                <div className="flex items-center gap-3 p-4 bg-gray-800 rounded-xl">
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-orange-400 to-yellow-400 flex items-center justify-center shadow-lg">
-                    <User className="text-white" size={22}/>
-                  </div>
-                  <div>
-                    <p className="text-white font-semibold">{user.name}</p>
-                    <p className="text-gray-300 text-sm">₹ {user.wallet}</p>
-                  </div>
-                </div>
+                  <Icon className="w-4 h-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
 
+            {user ? (
+              <div className="pt-3 mt-3 border-t border-[rgba(237,227,206,0.09)] space-y-2">
+                <Link
+                  to="/profile"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-[#1b1916] border border-[rgba(237,227,206,0.09)]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-[#23201c] border border-[rgba(200,162,95,0.35)] text-[#d9b878] text-xs font-semibold flex items-center justify-center">
+                      {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                    </div>
+                    <span className="text-sm font-medium text-[#f5efe6]">{user.name}</span>
+                  </div>
+                  <span className="vv-mono text-xs text-[#d9b878]">
+                    ₹{typeof user.wallet === 'number' ? user.wallet.toLocaleString('en-IN') : '0'}
+                  </span>
+                </Link>
                 <button
+                  type="button"
                   onClick={handleLogout}
-                  className="w-full py-3 text-white rounded-lg shadow-lg font-medium"
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg vv-btn-ghost text-sm font-medium cursor-pointer"
                 >
-                  Logout
+                  <LogOut className="w-4 h-4" />
+                  Sign out
                 </button>
+              </div>
+            ) : (
+              <div className="pt-3 mt-3 border-t border-[rgba(237,227,206,0.09)] grid grid-cols-2 gap-2">
+                <Link
+                  to="/login"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="py-2.5 text-center rounded-lg vv-btn-ghost text-sm font-medium"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  to="/astrologers"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="py-2.5 text-center rounded-lg vv-btn-gold text-sm"
+                >
+                  Get started
+                </Link>
               </div>
             )}
           </motion.div>
         )}
-      </div>
-    </NavContainer>
+      </AnimatePresence>
+    </header>
   );
 };
 

@@ -40,6 +40,7 @@ const chatSchema = new mongoose.Schema({
             enum:['user','astrologer'],
         },
         message:String,
+        audio:String,
         timestamp:{
             type:Date,
             default:Date.now,
@@ -53,9 +54,11 @@ const chatSchema = new mongoose.Schema({
         default:Date.now,
     }
 
+}, { timestamps: true });
 
-
-});
-
+chatSchema.index({ userId: 1, startTime: -1 });
+chatSchema.index({ userId: 1, createdAt: -1 });
+chatSchema.index({ astrologerId: 1, rating: 1 });
+chatSchema.index({ status: 1, startTime: -1 });
 
 export default mongoose.model('Chat', chatSchema);

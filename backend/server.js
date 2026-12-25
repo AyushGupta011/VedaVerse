@@ -9,22 +9,26 @@ import AstrologerRoute from "./routes/AstrologerRoute.js";
 import ChatRoute from "./routes/ChatRoute.js";
 import PaymentRoute from "./routes/PaymentRoute.js";
 import KundaliRoute from "./routes/KundaliRoute.js";
+import CallRoute from "./routes/CallRoute.js";
 import multer from "multer";
 import helmet from "helmet";
 import http from "http";
 import {Server} from "socket.io";
 import path from "path";
+import { initializeAiWorker } from "./queues/aiQueue.js";
 dotenv.config();
 // connectDb();
 // seedAstrologers();
 
 
 const app= express();
-const PORT=process.env.PORT || 5000;
+const PORT=process.env.PORT;
 const server = http.createServer(app);
 const io = new Server(server, {
+  maxHttpBufferSize: 5e6,
   cors: {
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
   }
 });
@@ -48,8 +52,10 @@ io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
 
   socket.on('join_chat', (chatId) => {
-    socket.join(chatId);
-    console.log(`User joined chat: ${chatId}`);
+    if (!chatId) return;
+    const room = String(chatId);
+    socket.join(room);
+    console.log(`Socket ${socket.id} joined chat: ${room}`);
   });
   
 // socket.on("typing", ({ chatId }) => {
@@ -68,12 +74,16 @@ io.on('connection', (socket) => {
 // Make io accessible to routes
 app.set('io', io);
 
+// Initialize background workers
+initializeAiWorker(io);
+
 
 app.use("/api/auth",userRoute);
 app.use("/astrologers",AstrologerRoute);
 app.use("/chat",ChatRoute);
 app.use("/api/payments",PaymentRoute);
 app.use("/api/kundali", KundaliRoute);
+app.use("/api/calls", CallRoute);
 
 app.get("/",(req,res)=>{
 

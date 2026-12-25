@@ -1,9 +1,7 @@
-import React, { useState } from 'react';
-import { Filter, X, Star, Clock, DollarSign, Globe } from 'lucide-react';
+import React from 'react';
+import { X, Star, Clock, IndianRupee } from 'lucide-react';
 
-const FilterPanel = ({ filters, onFilterChange, onSortChange }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
-
+const FilterPanel = ({ filters, onFilterChange, onSortChange, sortBy = 'rating' }) => {
   const specializations = [
     { value: 'love', label: 'Love & Relationships' },
     { value: 'career', label: 'Career' },
@@ -12,29 +10,44 @@ const FilterPanel = ({ filters, onFilterChange, onSortChange }) => {
     { value: 'finance', label: 'Finance' },
     { value: 'education', label: 'Education' },
     { value: 'family', label: 'Family' },
-    { value: 'business', label: 'Business' }
+    { value: 'business', label: 'Business' },
   ];
 
   const expertiseOptions = [
-    'Vedic Astrology', 'Numerology', 'Tarot Reading', 'KP Astrology',
-    'Western Astrology', 'Lal Kitab', 'Palmistry', 'Gemology'
+    'Vedic Astrology',
+    'Numerology',
+    'Tarot Reading',
+    'KP Astrology',
+    'Western Astrology',
+    'Lal Kitab',
+    'Palmistry',
+    'Gemology',
   ];
 
-  const languageOptions = ['Hindi', 'English', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Gujarati', 'Punjabi'];
+  const languageOptions = [
+    'Hindi',
+    'English',
+    'Bengali',
+    'Tamil',
+    'Telugu',
+    'Marathi',
+    'Gujarati',
+    'Punjabi',
+  ];
 
   const sortOptions = [
-    { value: 'rating', label: 'Highest Rating', icon: Star },
-    { value: 'experience', label: 'Most Experienced', icon: Clock },
-    { value: 'price_low', label: 'Price: Low to High', icon: DollarSign },
-    { value: 'price_high', label: 'Price: High to Low', icon: DollarSign }
+    { value: 'rating', label: 'Highest rated', icon: Star },
+    { value: 'experience', label: 'Most experienced', icon: Clock },
+    { value: 'price_low', label: 'Rate: low to high', icon: IndianRupee },
+    { value: 'price_high', label: 'Rate: high to low', icon: IndianRupee },
   ];
 
-  const handleSpecializationChange = (value) => {
-    const newSpecializations = filters.specialization?.includes(value)
-      ? filters.specialization.filter(s => s !== value)
-      : [...(filters.specialization || []), value];
-    
-    onFilterChange('specialization', newSpecializations);
+  const toggleItem = (key, value) => {
+    const current = filters[key] || [];
+    const next = current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value];
+    onFilterChange(key, next);
   };
 
   const clearFilters = () => {
@@ -45,209 +58,55 @@ const FilterPanel = ({ filters, onFilterChange, onSortChange }) => {
     onSortChange('rating');
   };
 
-  const hasActiveFilters = 
+  const hasActiveFilters =
     (filters.specialization?.length || 0) > 0 ||
     (filters.expertise?.length || 0) > 0 ||
     (filters.language?.length || 0) > 0 ||
     filters.isOnline !== null;
 
   return (
-    <div className="bg-white rounded-xl shadow-lg p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8 pb-4 border-b border-gray-100">
-        <div className="flex items-center space-x-3">
-          <Filter className="w-6 h-6 text-yellow-600" />
-          <div>
-            <h3 className="text-xl font-bold text-gray-800">Filters & Sorting</h3>
-            {hasActiveFilters && (
-              <p className="text-sm text-gray-500 mt-1">
-                {filters.specialization?.length + filters.expertise?.length + filters.language?.length + (filters.isOnline !== null ? 1 : 0)} active filters
-              </p>
-            )}
-          </div>
+    <div className="vv-panel rounded-xl p-5">
+      <div className="flex items-center justify-between pb-4 mb-5 border-b border-[rgba(237,227,206,0.08)]">
+        <div>
+          <h3 className="text-sm font-medium text-[#f5efe6]">Refine directory</h3>
+          <p className="text-xs text-[#7d7468] mt-0.5">
+            Combine focus area, methodology, language, and status
+          </p>
         </div>
-        <div className="flex items-center space-x-3">
-          {hasActiveFilters && (
-            <button
-              onClick={clearFilters}
-              className="flex items-center space-x-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium"
-            >
-              <X className="w-4 h-4" />
-              <span>Clear All</span>
-            </button>
-          )}
+        {hasActiveFilters && (
           <button
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="md:hidden text-gray-600 hover:text-gray-800"
+            type="button"
+            onClick={clearFilters}
+            className="text-xs font-medium text-[#d4b06c] hover:text-[#e2c68c] underline underline-offset-4 cursor-pointer"
           >
-            {isExpanded ? <X className="w-6 h-6" /> : <Filter className="w-6 h-6" />}
+            Clear all
           </button>
-        </div>
+        )}
       </div>
 
-      {/* Mobile Layout */}
-      <div className={`md:hidden ${isExpanded ? 'block' : 'hidden'} space-y-8`}>
-        {/* Sorting */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg">Sort By</h4>
-          <div className="grid grid-cols-2 gap-3">
-            {sortOptions.map((option) => {
-              const Icon = option.icon;
-              const isActive = filters.sortBy === option.value;
-              
-              return (
-                <button
-                  key={option.value}
-                  onClick={() => onSortChange(option.value)}
-                  className={`flex items-center justify-center space-x-2 px-4 py-3 rounded-lg border transition-all ${
-                    isActive
-                      ? 'border-yellow-500 bg-yellow-50 text-yellow-700 shadow-sm'
-                      : 'border-gray-200 hover:border-yellow-300 hover:bg-gray-50'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span className="text-sm font-medium">{option.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Online Status */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg">Availability</h4>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { value: true, label: 'Online Now', color: 'bg-green-500' },
-              { value: false, label: 'All Astrologers', color: 'bg-gray-400' }
-            ].map((option) => (
-              <button
-                key={option.label}
-                onClick={() => onFilterChange('isOnline', option.value)}
-                className={`flex items-center justify-center space-x-2 px-4 py-3 rounded-lg border transition-all ${
-                  filters.isOnline === option.value
-                    ? 'border-green-500 bg-green-50 text-green-700 shadow-sm'
-                    : 'border-gray-200 hover:border-green-300 hover:bg-gray-50'
-                }`}
-              >
-                <div className={`w-3 h-3 rounded-full ${option.color}`} />
-                <span className="text-sm font-medium">{option.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Specializations */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg">Specializations</h4>
-          <div className="grid grid-cols-2 gap-2">
-            {specializations.map((spec) => {
-              const isActive = filters.specialization?.includes(spec.value);
-              
-              return (
-                <button
-                  key={spec.value}
-                  onClick={() => handleSpecializationChange(spec.value)}
-                  className={`flex items-center justify-between px-4 py-3 rounded-lg border transition-all ${
-                    isActive
-                      ? 'border-yellow-500 bg-yellow-50 text-yellow-700'
-                      : 'border-gray-200 hover:border-yellow-300 hover:bg-gray-50'
-                  }`}
-                >
-                  <span className="text-sm text-left">{spec.label}</span>
-                  {isActive && (
-                    <div className="w-2 h-2 rounded-full bg-yellow-500 ml-2" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Expertise */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg">Expertise</h4>
-          <div className="grid grid-cols-2 gap-2">
-            {expertiseOptions.map((expertise) => {
-              const isActive = filters.expertise?.includes(expertise);
-              
-              return (
-                <button
-                  key={expertise}
-                  onClick={() => {
-                    const newExpertise = isActive
-                      ? filters.expertise.filter(e => e !== expertise)
-                      : [...(filters.expertise || []), expertise];
-                    onFilterChange('expertise', newExpertise);
-                  }}
-                  className={`text-left px-4 py-3 rounded-lg border transition-all ${
-                    isActive
-                      ? 'border-yellow-500 bg-yellow-50 text-yellow-700'
-                      : 'border-gray-200 hover:border-yellow-300 hover:bg-gray-50'
-                  }`}
-                >
-                  <span className="text-sm">{expertise}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Languages */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg flex items-center">
-            <Globe className="w-5 h-5 mr-2" />
-            Languages
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {/* Sort */}
+        <div>
+          <h4 className="vv-mono text-[10px] uppercase tracking-[0.14em] text-[#7d7468] mb-2.5">
+            Sort by
           </h4>
-          <div className="flex flex-wrap gap-2">
-            {languageOptions.map((language) => {
-              const isActive = filters.language?.includes(language);
-              
-              return (
-                <button
-                  key={language}
-                  onClick={() => {
-                    const newLanguages = isActive
-                      ? filters.language.filter(l => l !== language)
-                      : [...(filters.language || []), language];
-                    onFilterChange('language', newLanguages);
-                  }}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-yellow-500 text-white shadow-sm'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  {language}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Desktop Layout */}
-      <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 gap-6">
-        {/* Sorting */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg">Sort By</h4>
-          <div className="space-y-3">
+          <div className="space-y-1.5">
             {sortOptions.map((option) => {
               const Icon = option.icon;
-              const isActive = filters.sortBy === option.value;
-              
+              const isActive = sortBy === option.value;
               return (
                 <button
                   key={option.value}
+                  type="button"
                   onClick={() => onSortChange(option.value)}
-                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg border transition-all ${
+                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                     isActive
-                      ? 'border-yellow-500 bg-yellow-50 text-yellow-700 shadow-sm'
-                      : 'border-gray-200 hover:border-yellow-300 hover:bg-gray-50'
+                      ? 'bg-[rgba(200,162,95,0.14)] text-[#d9b878] border-[rgba(200,162,95,0.4)]'
+                      : 'bg-[#1b1916] text-[#b7aea0] border-[rgba(237,227,206,0.08)] hover:text-[#f5efe6] hover:border-[rgba(237,227,206,0.18)]'
                   }`}
                 >
-                  <Icon className="w-4 h-4 flex-shrink-0" />
-                  <span className="text-sm font-medium text-left">{option.label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{option.label}</span>
                 </button>
               );
             })}
@@ -255,26 +114,25 @@ const FilterPanel = ({ filters, onFilterChange, onSortChange }) => {
         </div>
 
         {/* Specializations */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg">Specializations</h4>
-          <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
+        <div>
+          <h4 className="vv-mono text-[10px] uppercase tracking-[0.14em] text-[#7d7468] mb-2.5">
+            Focus area
+          </h4>
+          <div className="flex flex-wrap gap-1.5">
             {specializations.map((spec) => {
               const isActive = filters.specialization?.includes(spec.value);
-              
               return (
                 <button
                   key={spec.value}
-                  onClick={() => handleSpecializationChange(spec.value)}
-                  className={`w-full flex items-center justify-between px-4 py-2 rounded-lg transition-all ${
+                  type="button"
+                  onClick={() => toggleItem('specialization', spec.value)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-yellow-50 text-yellow-700'
-                      : 'hover:bg-gray-50'
+                      ? 'bg-[rgba(200,162,95,0.16)] text-[#d9b878] border-[rgba(200,162,95,0.42)]'
+                      : 'bg-[#1b1916] text-[#b7aea0] border-[rgba(237,227,206,0.08)] hover:text-[#f5efe6]'
                   }`}
                 >
-                  <span className="text-sm text-left">{spec.label}</span>
-                  {isActive && (
-                    <div className="w-2 h-2 rounded-full bg-yellow-500 ml-2 flex-shrink-0" />
-                  )}
+                  {spec.label}
                 </button>
               );
             })}
@@ -282,28 +140,25 @@ const FilterPanel = ({ filters, onFilterChange, onSortChange }) => {
         </div>
 
         {/* Expertise */}
-        <div className="space-y-4">
-          <h4 className="font-bold text-gray-800 text-lg">Expertise</h4>
-          <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
-            {expertiseOptions.map((expertise) => {
-              const isActive = filters.expertise?.includes(expertise);
-              
+        <div>
+          <h4 className="vv-mono text-[10px] uppercase tracking-[0.14em] text-[#7d7468] mb-2.5">
+            Methodology
+          </h4>
+          <div className="flex flex-wrap gap-1.5">
+            {expertiseOptions.map((exp) => {
+              const isActive = filters.expertise?.includes(exp);
               return (
                 <button
-                  key={expertise}
-                  onClick={() => {
-                    const newExpertise = isActive
-                      ? filters.expertise.filter(e => e !== expertise)
-                      : [...(filters.expertise || []), expertise];
-                    onFilterChange('expertise', newExpertise);
-                  }}
-                  className={`w-full text-left px-4 py-2 rounded-lg transition-all ${
+                  key={exp}
+                  type="button"
+                  onClick={() => toggleItem('expertise', exp)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-yellow-50 text-yellow-700'
-                      : 'hover:bg-gray-50'
+                      ? 'bg-[rgba(200,162,95,0.16)] text-[#d9b878] border-[rgba(200,162,95,0.42)]'
+                      : 'bg-[#1b1916] text-[#b7aea0] border-[rgba(237,227,206,0.08)] hover:text-[#f5efe6]'
                   }`}
                 >
-                  <span className="text-sm">{expertise}</span>
+                  {exp}
                 </button>
               );
             })}
@@ -311,133 +166,118 @@ const FilterPanel = ({ filters, onFilterChange, onSortChange }) => {
         </div>
 
         {/* Languages & Availability */}
-        <div className="space-y-6">
-          {/* Languages */}
-          <div className="space-y-4">
-            <h4 className="font-bold text-gray-800 text-lg flex items-center">
-              <Globe className="w-5 h-5 mr-2" />
+        <div className="space-y-5">
+          <div>
+            <h4 className="vv-mono text-[10px] uppercase tracking-[0.14em] text-[#7d7468] mb-2.5">
               Languages
             </h4>
-            <div className="flex flex-wrap gap-2">
-              {languageOptions.map((language) => {
-                const isActive = filters.language?.includes(language);
-                
+            <div className="flex flex-wrap gap-1.5">
+              {languageOptions.map((lang) => {
+                const isActive = filters.language?.includes(lang);
                 return (
                   <button
-                    key={language}
-                    onClick={() => {
-                      const newLanguages = isActive
-                        ? filters.language.filter(l => l !== language)
-                        : [...(filters.language || []), language];
-                      onFilterChange('language', newLanguages);
-                    }}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                    key={lang}
+                    type="button"
+                    onClick={() => toggleItem('language', lang)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-yellow-500 text-white shadow-sm'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        ? 'bg-[#f5efe6] text-[#120f0a] border-[#f5efe6]'
+                        : 'bg-[#1b1916] text-[#b7aea0] border-[rgba(237,227,206,0.08)] hover:text-[#f5efe6]'
                     }`}
                   >
-                    {language}
+                    {lang}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Availability */}
-          <div className="space-y-4">
-            <h4 className="font-bold text-gray-800 text-lg">Availability</h4>
-            <div className="space-y-3">
+          <div>
+            <h4 className="vv-mono text-[10px] uppercase tracking-[0.14em] text-[#7d7468] mb-2.5">
+              Availability
+            </h4>
+            <div className="grid grid-cols-2 gap-1.5">
               {[
-                { value: true, label: 'Online Now', color: 'bg-green-500' },
-                { value: false, label: 'All Astrologers', color: 'bg-gray-400' }
-              ].map((option) => (
-                <button
-                  key={option.label}
-                  onClick={() => onFilterChange('isOnline', option.value)}
-                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg border transition-all ${
-                    filters.isOnline === option.value
-                      ? 'border-green-500 bg-green-50 text-green-700 shadow-sm'
-                      : 'border-gray-200 hover:border-green-300 hover:bg-gray-50'
-                  }`}
-                >
-                  <div className={`w-3 h-3 rounded-full ${option.color} flex-shrink-0`} />
-                  <span className="text-sm font-medium text-left">{option.label}</span>
-                </button>
-              ))}
+                { value: true, label: 'Online only' },
+                { value: null, label: 'All' },
+              ].map((option) => {
+                const isActive = filters.isOnline === option.value;
+                return (
+                  <button
+                    key={option.label}
+                    type="button"
+                    onClick={() => onFilterChange('isOnline', option.value)}
+                    className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#f5efe6] text-[#120f0a] border-[#f5efe6]'
+                        : 'bg-[#1b1916] text-[#b7aea0] border-[rgba(237,227,206,0.08)] hover:text-[#f5efe6]'
+                    }`}
+                  >
+                    {option.value === true && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isActive ? 'bg-emerald-600' : 'bg-emerald-400'
+                        }`}
+                      />
+                    )}
+                    {option.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Active Filters - Only show on desktop and when expanded on mobile */}
+      {/* Active filter chips */}
       {hasActiveFilters && (
-        <div className="mt-8 pt-6 border-t border-gray-200">
-          <h4 className="font-bold text-gray-700 mb-4">Active Filters</h4>
-          <div className="flex flex-wrap gap-3">
-            {filters.specialization?.map((spec) => (
-              <div
-                key={spec}
-                className="inline-flex items-center space-x-2 px-4 py-2 bg-yellow-100 text-yellow-800 rounded-full text-sm"
-              >
-                <span>{specializations.find(s => s.value === spec)?.label || spec}</span>
-                <button
-                  onClick={() => handleSpecializationChange(spec)}
-                  className="text-yellow-600 hover:text-yellow-800 ml-1"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-            
-            {filters.expertise?.map((exp) => (
-              <div
-                key={exp}
-                className="inline-flex items-center space-x-2 px-4 py-2 bg-blue-100 text-blue-800 rounded-full text-sm"
-              >
-                <span>{exp}</span>
-                <button
-                  onClick={() => {
-                    const newExpertise = filters.expertise.filter(e => e !== exp);
-                    onFilterChange('expertise', newExpertise);
-                  }}
-                  className="text-blue-600 hover:text-blue-800 ml-1"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-            
-            {filters.language?.map((lang) => (
-              <div
-                key={lang}
-                className="inline-flex items-center space-x-2 px-4 py-2 bg-green-100 text-green-800 rounded-full text-sm"
-              >
-                <span>{lang}</span>
-                <button
-                  onClick={() => {
-                    const newLanguages = filters.language.filter(l => l !== lang);
-                    onFilterChange('language', newLanguages);
-                  }}
-                  className="text-green-600 hover:text-green-800 ml-1"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-            
-            {filters.isOnline !== null && (
-              <div className="inline-flex items-center space-x-2 px-4 py-2 bg-purple-100 text-purple-800 rounded-full text-sm">
-                <span>{filters.isOnline ? 'Online Only' : 'All Statuses'}</span>
-                <button
-                  onClick={() => onFilterChange('isOnline', null)}
-                  className="text-purple-600 hover:text-purple-800 ml-1"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-          </div>
+        <div className="mt-5 pt-4 border-t border-[rgba(237,227,206,0.08)] flex flex-wrap items-center gap-1.5">
+          <span className="vv-mono text-[10px] uppercase tracking-wider text-[#7d7468] mr-1">
+            Active
+          </span>
+          {filters.specialization?.map((spec) => (
+            <button
+              key={spec}
+              type="button"
+              onClick={() => toggleItem('specialization', spec)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1b1916] text-[#f5efe6] border border-[rgba(237,227,206,0.12)] text-[11px] cursor-pointer"
+            >
+              {specializations.find((s) => s.value === spec)?.label || spec}
+              <X className="w-3 h-3 text-[#7d7468]" />
+            </button>
+          ))}
+          {filters.expertise?.map((exp) => (
+            <button
+              key={exp}
+              type="button"
+              onClick={() => toggleItem('expertise', exp)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1b1916] text-[#f5efe6] border border-[rgba(237,227,206,0.12)] text-[11px] cursor-pointer"
+            >
+              {exp}
+              <X className="w-3 h-3 text-[#7d7468]" />
+            </button>
+          ))}
+          {filters.language?.map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              onClick={() => toggleItem('language', lang)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1b1916] text-[#f5efe6] border border-[rgba(237,227,206,0.12)] text-[11px] cursor-pointer"
+            >
+              {lang}
+              <X className="w-3 h-3 text-[#7d7468]" />
+            </button>
+          ))}
+          {filters.isOnline !== null && (
+            <button
+              type="button"
+              onClick={() => onFilterChange('isOnline', null)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1b1916] text-[#f5efe6] border border-[rgba(237,227,206,0.12)] text-[11px] cursor-pointer"
+            >
+              {filters.isOnline ? 'Online only' : 'Offline included'}
+              <X className="w-3 h-3 text-[#7d7468]" />
+            </button>
+          )}
         </div>
       )}
     </div>

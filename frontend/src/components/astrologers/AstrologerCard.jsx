@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Link,useNavigate } from 'react-router-dom';
-import { Star, MessageCircle, Phone, Video, Clock, Globe } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Star, MessageCircle, Phone, Video, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../utils/auth';
 import { chatAPI } from '../../utils/api';
+import LiveVoiceCallModal from '../chat/LiveVoiceCallModal';
 
 const AstrologerCard = ({ astrologer }) => {
   const { user } = useAuth();
   const [isStartingChat, setIsStartingChat] = useState(false);
+  const [showCallModal, setShowCallModal] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const navigate = useNavigate();
-
 
   const handleStartChat = async () => {
     if (!user) {
@@ -21,14 +22,13 @@ const AstrologerCard = ({ astrologer }) => {
     setIsStartingChat(true);
     try {
       const response = await chatAPI.start({ astrologerId: astrologer._id });
-        const chatId = response?.data?.chat?._id;
+      const chatId = response?.data?.chat?._id;
 
-    if (!chatId) {
-      throw new Error('Chat ID not received');
-    }
+      if (!chatId) {
+        throw new Error('Chat ID not received');
+      }
 
-    navigate(`/chat/${chatId}`);
-    
+      navigate(`/chat/${chatId}`);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to start chat');
     } finally {
@@ -37,142 +37,150 @@ const AstrologerCard = ({ astrologer }) => {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="card bg-white border border-gray-200 rounded-2xl shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 h-full flex flex-col"
-    >
-      <div className="p-6 flex flex-col h-full gap-4">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center space-x-4">
-            <div className="relative">
+    <div className="vv-card-interactive rounded-xl p-5 flex flex-col h-full">
+      {/* Top row: avatar + name + rate */}
+      <div className="flex items-start justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="relative shrink-0">
+            {astrologer.profileImage && !imgError ? (
               <img
-                src={astrologer.profileImage || 'https://i.pravatar.cc/150?img=1'}
+                src={astrologer.profileImage}
                 alt={astrologer.name}
                 loading="lazy"
-                className="w-16 h-16 rounded-full object-cover border-2 border-yellow-500"
+                onError={() => setImgError(true)}
+                className="w-12 h-12 rounded-full object-cover border border-[rgba(200,162,95,0.35)]"
               />
-              <div className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-white ${astrologer.isOnline ? 'bg-green-500' : 'bg-red-500'}`} />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-gray-800">{astrologer.name}</h3>
-              <div className="flex items-center space-x-2 mt-1">
-                <div className="flex items-center">
-                  <Star className="w-4 h-4 text-yellow-500 fill-current" />
-                  <span className="ml-1 text-sm font-medium">{astrologer.rating}</span>
-                  <span className="text-gray-500 text-sm ml-1">({astrologer.totalRatings})</span>
-                </div>
-                <span className="text-gray-500 text-sm">•</span>
-                <span className="text-gray-600 text-sm">{astrologer.experience} years</span>
-              </div>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-2xl font-bold text-yellow-600">₹{astrologer.pricePerMinute}</div>
-            <div className="text-gray-500 text-sm">per minute</div>
-          </div>
-        </div>
-
-        {/* Specializations */}
-        <div className="mb-4">
-          <div className="flex flex-wrap gap-2">
-            {astrologer.specializations?.slice(0, 3).map((spec, idx) => (
-              <span
-                key={idx}
-                className="px-3 py-1 bg-yellow-50 text-yellow-700 rounded-full text-xs font-medium"
-              >
-                {spec.charAt(0).toUpperCase() + spec.slice(1)}
-              </span>
-            ))}
-            {astrologer.specializations?.length > 3 && (
-              <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-xs">
-                +{astrologer.specializations.length - 3} more
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Expertise & Languages */}
-        <div className="space-y-2 mb-4">
-          <div className="flex items-center text-gray-600 text-sm">
-            <Globe className="w-4 h-4 mr-2" />
-            <span className="font-medium">Expertise: </span>
-            <span className="ml-1">{astrologer.expertise?.slice(0, 2).join(', ')}</span>
-          </div>
-          <div className="flex items-center text-gray-600 text-sm">
-            <MessageCircle className="w-4 h-4 mr-2" />
-            <span className="font-medium">Languages: </span>
-            <span className="ml-1">{astrologer.languages?.slice(0, 2).join(', ')}</span>
-          </div>
-          <div className="flex items-center text-gray-600 text-sm">
-            <Clock className="w-4 h-4 mr-2" />
-            <span className="font-medium">Consultations: </span>
-            <span className="ml-1">{astrologer.totalConsultations?.toLocaleString() || '0'}</span>
-          </div>
-        </div>
-
-        {/* About */}
-        <p className="text-gray-600 text-sm mb-4 line-clamp-3">
-          {astrologer.about}
-        </p>
-
-        {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-3 mt-auto">
-          <button
-            onClick={handleStartChat}
-            disabled={isStartingChat || !astrologer.isOnline || !astrologer.isAvailable}
-            className={`flex-1 flex items-center justify-center space-x-2 py-3 px-4 rounded-xl font-semibold transition-all duration-300 shadow-sm ${
-              !astrologer.isOnline || !astrologer.isAvailable
-                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                : 'bg-gradient-to-r from-yellow-500 to-orange-500 text-white hover:shadow-lg hover:scale-105'
-            }`}
-          >
-            {isStartingChat ? (
-              <>
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>Starting...</span>
-              </>
             ) : (
-              <>
-                <MessageCircle className="w-5 h-5" />
-                <span>Start Chat</span>
-              </>
+              <div className="w-12 h-12 rounded-full bg-[#1b1916] border border-[rgba(200,162,95,0.35)] flex items-center justify-center font-semibold text-[#d9b878]">
+                {astrologer.name?.charAt(0).toUpperCase() || 'A'}
+              </div>
             )}
-          </button>
+            <span
+              className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#141210] ${
+                astrologer.isOnline ? 'bg-emerald-400' : 'bg-[#5c554c]'
+              }`}
+              title={astrologer.isOnline ? 'Online' : 'Offline'}
+            />
+          </div>
 
-          <div className="flex space-x-2 items-stretch">
-            <button
-              className="flex-1 flex items-center justify-center space-x-2 py-3 px-4 h-full bg-amber-50 text-amber-800 rounded-xl font-semibold hover:bg-amber-100 transition-all shadow-sm"
-              disabled={!astrologer.isOnline}
-            > 
-              <Phone className="w-5 h-5" />
-              <span className="hidden sm:inline">Call</span>
-            </button>
-            <button
-              className="flex-1 flex items-center justify-center space-x-2 py-3 px-4 h-full bg-slate-900 text-amber-100 rounded-xl font-semibold hover:bg-slate-800 transition-all shadow-sm"
-              disabled={!astrologer.isOnline}
-            >
-              <Video className="w-5 h-5" />
-              <span className="hidden sm:inline">Video</span>
-            </button>
+          <div className="min-w-0">
+            <h3 className="vv-serif text-xl font-medium text-[#f5efe6] truncate leading-tight">
+              {astrologer.name}
+            </h3>
+            <div className="flex items-center gap-1.5 mt-1 text-xs text-[#b7aea0]">
+              <Star className="w-3.5 h-3.5 text-[#c8a25f] fill-[#c8a25f] shrink-0" />
+              <span className="vv-mono font-medium text-[#f5efe6]">{astrologer.rating}</span>
+              <span className="vv-mono text-[#7d7468]">({astrologer.totalRatings})</span>
+              <span className="text-[#4a443b]">·</span>
+              <span className="vv-mono text-[#7d7468]">{astrologer.experience}y</span>
+            </div>
           </div>
         </div>
 
-        {/* Status */}
-        <div className="mt-4 pt-4 border-t border-gray-100">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div className={`w-2 h-2 rounded-full ${astrologer.isOnline ? 'bg-green-500' : 'bg-red-500'}`} />
-              <span className="text-sm font-medium">
-                {astrologer.isOnline ? 'Online Now' : 'Currently Offline'}
-              </span>
-            </div>
+        <div className="text-right shrink-0">
+          <div className="vv-mono text-base font-medium text-[#d9b878]">
+            ₹{astrologer.pricePerMinute}
           </div>
+          <div className="vv-mono text-[10px] text-[#7d7468] uppercase tracking-wider">/ min</div>
         </div>
       </div>
-    </motion.div>
+
+      {/* Specializations */}
+      <div className="flex flex-wrap gap-1.5 mb-3.5">
+        {astrologer.specializations?.slice(0, 3).map((spec, idx) => (
+          <span
+            key={idx}
+            className="px-2 py-0.5 bg-[#1b1916] text-[#d9b878]/90 border border-[rgba(200,162,95,0.2)] rounded-md text-[11px] font-medium"
+          >
+            {spec.charAt(0).toUpperCase() + spec.slice(1)}
+          </span>
+        ))}
+        {astrologer.specializations?.length > 3 && (
+          <span className="px-1.5 py-0.5 text-[#7d7468] text-[11px] vv-mono">
+            +{astrologer.specializations.length - 3}
+          </span>
+        )}
+      </div>
+
+      {/* Bio */}
+      <p className="text-xs text-[#b7aea0] leading-relaxed line-clamp-2 mb-4">
+        {astrologer.about}
+      </p>
+
+      {/* Metadata strip */}
+      <div className="grid grid-cols-2 gap-3 py-3 mb-4 border-y border-[rgba(237,227,206,0.08)] text-xs">
+        <div className="min-w-0">
+          <span className="vv-mono block text-[9px] uppercase tracking-[0.12em] text-[#7d7468] mb-0.5">
+            Languages
+          </span>
+          <span className="text-[#f5efe6] font-medium truncate block">
+            {astrologer.languages?.slice(0, 2).join(', ') || 'Hindi, English'}
+          </span>
+        </div>
+        <div className="min-w-0">
+          <span className="vv-mono block text-[9px] uppercase tracking-[0.12em] text-[#7d7468] mb-0.5">
+            Sessions
+          </span>
+          <span className="vv-mono text-[#f5efe6] font-medium block">
+            {astrologer.totalConsultations?.toLocaleString('en-IN') || '0'}
+          </span>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center gap-2 mt-auto">
+        <button
+          onClick={handleStartChat}
+          disabled={isStartingChat || !astrologer.isOnline || !astrologer.isAvailable}
+          className="vv-btn-gold flex-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs cursor-pointer"
+        >
+          {isStartingChat ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Starting...</span>
+            </>
+          ) : (
+            <>
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Start session</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!user) {
+              navigate('/login');
+              return;
+            }
+            setShowCallModal(true);
+          }}
+          className="vv-btn-ghost p-2.5 rounded-lg text-[#d9b878] hover:border-[rgba(200,162,95,0.45)] disabled:opacity-40 cursor-pointer"
+          disabled={!astrologer.isOnline || !astrologer.isAvailable}
+          title="Start live AI voice call"
+          aria-label="Start live AI voice call"
+        >
+          <Phone className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => toast('Video calls are coming soon — try Live Voice Call!')}
+          className="vv-btn-ghost p-2.5 rounded-lg text-[#b7aea0] hover:text-[#d9b878] disabled:opacity-40 cursor-pointer"
+          disabled={!astrologer.isOnline}
+          title="Video call"
+          aria-label="Video call"
+        >
+          <Video className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <LiveVoiceCallModal
+        isOpen={showCallModal}
+        onClose={() => setShowCallModal(false)}
+        astrologer={astrologer}
+      />
+    </div>
   );
 };
 

@@ -1,103 +1,81 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, Phone, MapPin, Facebook, Twitter, Instagram } from 'lucide-react';
 
 const Footer = () => {
   return (
-    <footer className="bg-gray-900 text-white">
-      <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {/* Company Info */}
-          <div>
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="w-10 h-10 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-full flex items-center justify-center">
-                <span className="text-white font-bold text-xl">✦</span>
+    <footer className="bg-[#0a0908] border-t border-[rgba(237,227,206,0.09)] text-[#b7aea0]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+          <div className="space-y-3.5">
+            <Link to="/" className="inline-flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-lg bg-[#1b1916] border border-[rgba(200,162,95,0.4)] flex items-center justify-center">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d4b06c" strokeWidth="1.5" aria-hidden="true">
+                  <polygon points="12,4 20,12 12,20 4,12" />
+                  <circle cx="12" cy="12" r="2" fill="#d4b06c" stroke="none" />
+                </svg>
               </div>
-              <h2 className="text-2xl font-bold">VedaVerse</h2>
-            </div>
-            <p className="text-gray-400 mb-4">
-              Connecting you with authentic astrologers for genuine guidance and solutions.
+              <span className="vv-serif text-xl font-medium text-[#f5efe6]">VedaVerse</span>
+            </Link>
+            <p className="text-sm text-[#7d7468] leading-relaxed max-w-xs">
+              Classical Vedic astrology paired with birth-chart computation, retrieval-grounded knowledge, and voice consultations.
             </p>
-            <div className="flex space-x-4">
-              <a href="#" className="text-gray-400 hover:text-yellow-400 transition-colors">
-                <Facebook size={20} />
-              </a>
-              <a href="#" className="text-gray-400 hover:text-yellow-400 transition-colors">
-                <Twitter size={20} />
-              </a>
-              <a href="#" className="text-gray-400 hover:text-yellow-400 transition-colors">
-                <Instagram size={20} />
-              </a>
-            </div>
           </div>
 
-          {/* Quick Links */}
           <div>
-            <h3 className="text-lg font-bold mb-4">Quick Links</h3>
-            <ul className="space-y-2">
+            <h3 className="vv-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#c8a25f] mb-4">
+              Platform
+            </h3>
+            <ul className="space-y-2.5 text-sm">
               <li>
-                <Link to="/" className="text-gray-400 hover:text-yellow-400 transition-colors">
-                  Home
+                <Link to="/" className="hover:text-[#f5efe6] transition-colors">
+                  Overview
                 </Link>
               </li>
               <li>
-                <Link to="/astrologers" className="text-gray-400 hover:text-yellow-400 transition-colors">
+                <Link to="/astrologers" className="hover:text-[#f5efe6] transition-colors">
                   Astrologers
                 </Link>
               </li>
               <li>
-                <Link to="/kundli" className="text-gray-400 hover:text-yellow-400 transition-colors">
+                <Link to="/kundli" className="hover:text-[#f5efe6] transition-colors">
                   Kundli Analysis
                 </Link>
               </li>
               <li>
-                <Link to="/profile" className="text-gray-400 hover:text-yellow-400 transition-colors">
-                  My Profile
+                <Link to="/chat" className="hover:text-[#f5efe6] transition-colors">
+                  Consultations
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Services */}
           <div>
-            <h3 className="text-lg font-bold mb-4">Services</h3>
-            <ul className="space-y-2">
-              <li className="text-gray-400">Live Chat Consultation</li>
-              <li className="text-gray-400">Kundli Matching</li>
-              <li className="text-gray-400">Career Guidance</li>
-              <li className="text-gray-400">Love & Relationship</li>
-              <li className="text-gray-400">Health Predictions</li>
-              <li className="text-gray-400">Business Astrology</li>
+            <h3 className="vv-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#c8a25f] mb-4">
+              Disciplines
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#7d7468]">
+              <li>Vedic Birth Charts</li>
+              <li>Career &amp; Dasha Timing</li>
+              <li>Marriage &amp; Compatibility</li>
+              <li>Remedies &amp; Transits</li>
             </ul>
           </div>
 
-          {/* Contact Info */}
           <div>
-            <h3 className="text-lg font-bold mb-4">Contact Us</h3>
-            <ul className="space-y-3">
-              <li className="flex items-center space-x-3 text-gray-400">
-                <Phone size={18} />
-                <span>+91 9336-837889</span>
-              </li>
-              <li className="flex items-center space-x-3 text-gray-400">
-                <Mail size={18} />
-                <span>support@vedaverse.com</span>
-              </li>
-              <li className="flex items-center space-x-3 text-gray-400">
-                <MapPin size={18} />
-                <span>Ghaziabad, India</span>
-              </li>
+            <h3 className="vv-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#c8a25f] mb-4">
+              Contact
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#7d7468]">
+              <li>support@vedaverse.com</li>
+              <li className="vv-mono text-xs">+91 9336-837889</li>
+              <li>Ghaziabad, India</li>
             </ul>
           </div>
         </div>
 
-        <div className="border-t border-gray-800 mt-8 pt-8 text-center">
-          <p className="text-gray-400">
-            © {new Date().getFullYear()} VedaVerse. All rights reserved.
-          </p>
-          <p className="text-gray-500 text-sm mt-2">
-            This platform connects you with real astrologers. Results may vary.
-          </p>
+        <div className="border-t border-[rgba(237,227,206,0.07)] mt-12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7d7468]">
+          <p>© {new Date().getFullYear()} VedaVerse. All rights reserved.</p>
+          <p>Astrological consultations are intended for personal reflection.</p>
         </div>
       </div>
     </footer>
