@@ -118,7 +118,7 @@ export const RevealSection = ({
   <motion.div
     initial={{ opacity: 0, y }}
     whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true, amount: 0.14 }}
+    viewport={{ once: true, amount: 'some' }}
     transition={{ duration: 0.68, delay, ease: ATELIER_EASE }}
     className={className}
   >
@@ -130,7 +130,7 @@ export const HairlineDraw = ({ delay = 0, className = '', gold = false }) => (
   <motion.div
     initial={{ scaleX: 0, opacity: 0 }}
     whileInView={{ scaleX: 1, opacity: 1 }}
-    viewport={{ once: true, amount: 0.5 }}
+    viewport={{ once: true, amount: 'some' }}
     transition={{ duration: 0.85, delay, ease: ATELIER_EASE }}
     style={{ transformOrigin: '0% 50%' }}
     className={`h-px w-full ${
@@ -149,7 +149,7 @@ export const StaggerGroup = ({
   <motion.div
     initial="hidden"
     whileInView="visible"
-    viewport={{ once: true, amount: 0.12 }}
+    viewport={{ once: true, amount: 'some' }}
     variants={{
       hidden: {},
       visible: {

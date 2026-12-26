@@ -3,12 +3,14 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const redisUrl = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
+const redisUrl = (process.env.REDIS_URL || 'redis://127.0.0.1:6379').trim();
 
 export const redisClient = new Redis(redisUrl, {
-  maxRetriesPerRequest: 2,
+  maxRetriesPerRequest: 1,
+  connectTimeout: 2000,
   enableOfflineQueue: false,
   lazyConnect: true,
+  retryStrategy: (times) => (times > 2 ? null : Math.min(times * 500, 1500)),
 });
 
 redisClient.on('error', (err) => {
@@ -19,7 +21,10 @@ const ensureReady = async () => {
   if (redisClient.status === 'ready') return true;
   if (redisClient.status === 'wait') {
     try {
-      await redisClient.connect();
+      await Promise.race([
+        redisClient.connect(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Redis connect timeout')), 2000)),
+      ]);
       return redisClient.status === 'ready';
     } catch {
       return false;

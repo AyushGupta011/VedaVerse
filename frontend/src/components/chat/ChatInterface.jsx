@@ -46,6 +46,7 @@ const ChatInterface = () => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showVoiceCallModal, setShowVoiceCallModal] = useState(false);
+  const [isEndingChat, setIsEndingChat] = useState(false);
   const [sidebarImgError, setSidebarImgError] = useState(false);
 
   // Voice TTS playback state
@@ -88,6 +89,7 @@ const ChatInterface = () => {
   };
 
   const socketRef = useRef();
+  const headerMenuRef = useRef(null);
   const messagesEndRef = useRef();
   const messagesContainerRef = useRef();
   const durationIntervalRef = useRef();
@@ -114,6 +116,21 @@ const ChatInterface = () => {
   useEffect(() => {
     activeAudioIdRef.current = activeAudioId;
   }, [activeAudioId]);
+
+  useEffect(() => {
+    if (!showHeaderMenu) return;
+    const handleOutsideClick = (event) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(event.target)) {
+        setShowHeaderMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+    };
+  }, [showHeaderMenu]);
 
   const stopCurrentAudio = () => {
     if (audioRef.current) {
@@ -485,6 +502,8 @@ const ChatInterface = () => {
   };
 
   const endChat = async () => {
+    if (isEndingChat || !chatSession?._id) return;
+    setIsEndingChat(true);
     try {
       const response = await chatAPI.endChat(chatSession._id);
       if (durationIntervalRef.current) {
@@ -506,6 +525,8 @@ const ChatInterface = () => {
       console.error('Error ending chat:', error);
       toast.error(error.response?.data?.message || 'Failed to end chat session.');
       setShowEndChatModal(false);
+    } finally {
+      setIsEndingChat(false);
     }
   };
 
@@ -833,7 +854,7 @@ const ChatInterface = () => {
       {/* Main Conversation Pane */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#0d0c0b]">
         {/* Header */}
-        <div className="bg-[#110f0d]/90 backdrop-blur-md border-b border-[rgba(237,227,206,0.09)] px-4 sm:px-6 h-16 flex items-center justify-between gap-3 shrink-0">
+        <div className="relative z-30 bg-[#110f0d]/95 backdrop-blur-md border-b border-[rgba(237,227,206,0.09)] px-3 sm:px-6 h-16 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -939,59 +960,65 @@ const ChatInterface = () => {
               <span className="text-[#d9b878] font-medium">₹{estimatedCost}</span>
             </div>
 
-            <div className="relative">
+            {chatSession.status === 'active' && (
+              <button
+                type="button"
+                onClick={() => setShowEndChatModal(true)}
+                className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-medium transition-colors cursor-pointer"
+                aria-label="End session"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>End</span>
+              </button>
+            )}
+
+            <div className="relative" ref={headerMenuRef}>
               <button
                 type="button"
                 onClick={() => setShowHeaderMenu((prev) => !prev)}
                 className="p-2 rounded-lg text-[#b7aea0] hover:text-[#f5efe6] hover:bg-[#1b1916] transition-colors cursor-pointer"
                 aria-label="Session options"
+                aria-expanded={showHeaderMenu}
               >
                 <MoreVertical className="w-4 h-4" />
               </button>
 
               <AnimatePresence>
                 {showHeaderMenu && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-20"
-                      onClick={() => setShowHeaderMenu(false)}
-                      aria-hidden="true"
-                    />
-                    <motion.div
-                      initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                      transition={{ duration: 0.14 }}
-                      className="absolute right-0 mt-1.5 w-44 vv-panel rounded-xl p-1 shadow-2xl z-30"
+                  <motion.div
+                    initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute right-0 mt-1.5 w-44 vv-panel rounded-xl p-1 shadow-2xl z-50"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsVoiceEnabled((prev) => !prev);
+                        setShowHeaderMenu(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium text-[#f5efe6] hover:bg-[#1b1916] transition-colors cursor-pointer"
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsVoiceEnabled((prev) => !prev);
-                          setShowHeaderMenu(false);
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#f5efe6] hover:bg-[#1b1916] transition-colors cursor-pointer"
-                      >
-                        {isVoiceEnabled ? (
-                          <VolumeX className="w-3.5 h-3.5 text-[#7d7468]" />
-                        ) : (
-                          <Volume2 className="w-3.5 h-3.5 text-[#d4b06c]" />
-                        )}
-                        {isVoiceEnabled ? 'Mute voice' : 'Unmute voice'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowHeaderMenu(false);
-                          setShowEndChatModal(true);
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                        End session
-                      </button>
-                    </motion.div>
-                  </>
+                      {isVoiceEnabled ? (
+                        <VolumeX className="w-3.5 h-3.5 text-[#7d7468]" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5 text-[#d4b06c]" />
+                      )}
+                      {isVoiceEnabled ? 'Mute voice' : 'Unmute voice'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderMenu(false);
+                        setShowEndChatModal(true);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      End session
+                    </button>
+                  </motion.div>
                 )}
               </AnimatePresence>
             </div>
@@ -1182,7 +1209,7 @@ const ChatInterface = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[2500] flex items-center justify-center bg-black/65 backdrop-blur-sm px-4"
+            className="fixed inset-0 z-[3500] flex items-center justify-center bg-black/65 backdrop-blur-sm px-4"
             onClick={() => setShowEndChatModal(false)}
           >
             <motion.div
@@ -1199,15 +1226,17 @@ const ChatInterface = () => {
               <div className="flex gap-2.5 justify-end">
                 <button
                   onClick={() => setShowEndChatModal(false)}
-                  className="vv-btn-ghost px-4 py-2 rounded-lg text-sm font-medium cursor-pointer"
+                  disabled={isEndingChat}
+                  className="vv-btn-ghost px-4 py-2 rounded-lg text-sm font-medium cursor-pointer disabled:opacity-50"
                 >
                   Continue
                 </button>
                 <button
                   onClick={endChat}
-                  className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer"
+                  disabled={isEndingChat}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  End session
+                  {isEndingChat ? 'Ending...' : 'End session'}
                 </button>
               </div>
             </motion.div>
@@ -1222,7 +1251,7 @@ const ChatInterface = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[2500] flex items-center justify-center bg-black/65 backdrop-blur-sm px-4"
+            className="fixed inset-0 z-[3500] flex items-center justify-center bg-black/65 backdrop-blur-sm px-4"
           >
             <motion.div
               initial={{ scale: 0.96, y: 10 }}

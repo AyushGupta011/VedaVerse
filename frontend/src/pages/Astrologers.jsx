@@ -14,6 +14,8 @@ import { astrologersAPI } from '../utils/api';
 const Astrologers = () => {
   const [astrologers, setAstrologers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSlowLoad, setIsSlowLoad] = useState(false);
+  const [fetchError, setFetchError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
@@ -32,6 +34,9 @@ const Astrologers = () => {
 
   const fetchAstrologers = async () => {
     setIsLoading(true);
+    setFetchError('');
+    setIsSlowLoad(false);
+    const slowTimer = setTimeout(() => setIsSlowLoad(true), 4000);
     try {
       const params = new URLSearchParams();
 
@@ -49,10 +54,13 @@ const Astrologers = () => {
         params.append('search', searchQuery);
 
       const response = await astrologersAPI.getAll(params);
-      setAstrologers(response.data);
+      setAstrologers(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       console.error('Error fetching astrologers:', error);
+      setFetchError('Could not load astrologers right now. The server may still be waking up.');
     } finally {
+      clearTimeout(slowTimer);
+      setIsSlowLoad(false);
       setIsLoading(false);
     }
   };
@@ -189,20 +197,39 @@ const Astrologers = () => {
 
         {/* Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="vv-card rounded-xl p-5 animate-pulse space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-[#1b1916]" />
-                  <div className="space-y-2 flex-1">
-                    <div className="h-4 w-32 bg-[#1b1916] rounded" />
-                    <div className="h-3 w-20 bg-[#1b1916] rounded" />
+          <div className="space-y-4">
+            {isSlowLoad && (
+              <p className="vv-mono text-[11px] uppercase tracking-wider text-[#d4b06c] text-center">
+                Waking up server — this can take up to 30–50 seconds on free hosting...
+              </p>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="vv-card rounded-xl p-5 animate-pulse space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-[#1b1916]" />
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 w-32 bg-[#1b1916] rounded" />
+                      <div className="h-3 w-20 bg-[#1b1916] rounded" />
+                    </div>
                   </div>
+                  <div className="h-10 bg-[#1b1916] rounded" />
+                  <div className="h-9 bg-[#1b1916] rounded-lg" />
                 </div>
-                <div className="h-10 bg-[#1b1916] rounded" />
-                <div className="h-9 bg-[#1b1916] rounded-lg" />
-              </div>
-            ))}
+              ))}
+            </div>
+          </div>
+        ) : fetchError ? (
+          <div className="vv-card rounded-xl py-14 px-4 text-center">
+            <h3 className="vv-serif text-2xl text-[#f5efe6]">Unable to load specialists</h3>
+            <p className="text-sm text-[#7d7468] mt-1 mb-5">{fetchError}</p>
+            <button
+              type="button"
+              onClick={fetchAstrologers}
+              className="vv-btn-gold px-5 py-2.5 rounded-lg text-sm cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         ) : astrologers.length === 0 ? (
           <div className="vv-card rounded-xl py-16 px-4 text-center">
