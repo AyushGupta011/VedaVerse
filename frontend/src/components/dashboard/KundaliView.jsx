@@ -9,10 +9,11 @@ import {
   Star,
   AlertCircle,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import { toJpeg } from 'html-to-image';
 import { calculateKundli } from '../../utils/kundaliCalculator';
 import { useAuth } from '../../utils/auth';
 import { kundaliAPI } from '../../utils/api';
@@ -23,6 +24,8 @@ const KundliView = ({ onEditDetails }) => {
   const { user } = useAuth();
   const [kundliData, setKundliData] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const captureRef = useRef(null);
 
@@ -58,85 +61,396 @@ const KundliView = ({ onEditDetails }) => {
     toast('Update your birth details above to recalculate your Kundli.');
   };
 
-  const exportKundli = async (format) => {
-    if (!captureRef.current) {
-      toast.error('Unable to capture content.');
-      return;
+  const buildSummaryText = () => {
+    const dobStr = user?.dateOfBirth
+      ? new Date(user.dateOfBirth).toLocaleDateString('en-IN')
+      : '—';
+    const lines = [
+      `VedaVerse Janam Kundli — ${user?.name || 'Natal Chart'}`,
+      `Birth: ${dobStr}${user?.timeOfBirth ? ` · ${user.timeOfBirth}` : ''}${user?.placeOfBirth ? ` · ${user.placeOfBirth}` : ''}`,
+      `Sun: ${kundliData?.sunSign || '—'} | Moon: ${kundliData?.moonSign || '—'} | Ascendant: ${kundliData?.ascendant || '—'} | Nakshatra: ${kundliData?.nakshatra || '—'}`,
+    ];
+    if (kundliData?.currentDasha?.mahadasha) {
+      lines.push(
+        `Current Dasha: ${kundliData.currentDasha.mahadasha} / ${kundliData.currentDasha.antardasha || '—'}`
+      );
     }
+    lines.push(window.location.href);
+    return lines.join('\n');
+  };
+
+  // Pure vector jsPDF export (avoids html2canvas crash on Tailwind v4 oklch() colors)
+  const handleExportPdf = async () => {
+    if (!kundliData || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 16;
+      const contentW = pageW - margin * 2;
+      let y = margin;
+
+      const paintBg = () => {
+        pdf.setFillColor(13, 12, 11); // #0d0c0b
+        pdf.rect(0, 0, pageW, pageH, 'F');
+      };
+
+      const ensureSpace = (neededMm) => {
+        if (y + neededMm > pageH - margin) {
+          pdf.addPage();
+          paintBg();
+          y = margin;
+        }
+      };
+
+      const drawSectionLabel = (label) => {
+        ensureSpace(14);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8.5);
+        pdf.setTextColor(200, 162, 95); // #c8a25f
+        pdf.text(label.toUpperCase(), margin, y);
+        y += 2;
+        pdf.setDrawColor(60, 52, 40);
+        pdf.setLineWidth(0.25);
+        pdf.line(margin, y, pageW - margin, y);
+        y += 6;
+      };
+
+      paintBg();
+
+      // Header
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9);
+      pdf.setTextColor(200, 162, 95);
+      pdf.text('VEDAVERSE  ·  JANAM KUNDLI REPORT', margin, y);
+      y += 9;
+
+      pdf.setFont('times', 'normal');
+      pdf.setFontSize(26);
+      pdf.setTextColor(245, 239, 230); // #f5efe6
+      pdf.text(user?.name ? `${user.name}` : 'Natal Chart Summary', margin, y);
+      y += 7;
+
+      const dobStr = user?.dateOfBirth
+        ? new Date(user.dateOfBirth).toLocaleDateString('en-IN')
+        : '—';
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(183, 174, 160);
+      pdf.text(
+        `Date: ${dobStr}    |    Time: ${user?.timeOfBirth || '—'}    |    Place: ${user?.placeOfBirth || '—'}`,
+        margin,
+        y
+      );
+      y += 6;
+
+      pdf.setDrawColor(200, 162, 95);
+      pdf.setLineWidth(0.35);
+      pdf.line(margin, y, pageW - margin, y);
+      y += 10;
+
+      // Core Placements (4 cards)
+      drawSectionLabel('Core Placements');
+      const coreItems = [
+        ['Sun Sign', kundliData.sunSign || '—'],
+        ['Moon Sign', kundliData.moonSign || '—'],
+        ['Ascendant (Lagna)', kundliData.ascendant || '—'],
+        ['Nakshatra', kundliData.nakshatra || '—'],
+      ];
+      const gap = 4;
+      const cardW = (contentW - gap) / 2;
+      const cardH = 18;
+      coreItems.forEach(([label, value], i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const cx = margin + col * (cardW + gap);
+        const cy = y + row * (cardH + gap);
+        pdf.setFillColor(23, 21, 18);
+        pdf.setDrawColor(54, 48, 39);
+        pdf.roundedRect(cx, cy, cardW, cardH, 2, 2, 'FD');
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8);
+        pdf.setTextColor(125, 116, 104);
+        pdf.text(label, cx + 4, cy + 6);
+        pdf.setFont('times', 'bold');
+        pdf.setFontSize(14);
+        pdf.setTextColor(245, 239, 230);
+        pdf.text(String(value), cx + 4, cy + 13.5);
+      });
+      y += cardH * 2 + gap + 8;
+
+      // Active Dasha
+      if (kundliData.currentDasha) {
+        drawSectionLabel('Active Vimshottari Dasha');
+        pdf.setFillColor(27, 25, 22);
+        pdf.setDrawColor(200, 162, 95);
+        pdf.roundedRect(margin, y, contentW, 20, 2, 2, 'FD');
+        pdf.setFont('times', 'bold');
+        pdf.setFontSize(15);
+        pdf.setTextColor(217, 184, 120);
+        pdf.text(
+          `${kundliData.currentDasha.mahadasha || '—'} Mahadasha`,
+          margin + 5,
+          y + 8.5
+        );
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(9.5);
+        pdf.setTextColor(183, 174, 160);
+        pdf.text(
+          `${kundliData.currentDasha.antardasha || '—'} Antardasha`,
+          margin + 5,
+          y + 15
+        );
+        if (kundliData.currentDasha.endDate) {
+          const endStr = new Date(kundliData.currentDasha.endDate).toLocaleDateString('en-IN');
+          pdf.setFont('courier', 'normal');
+          pdf.setFontSize(8.5);
+          pdf.setTextColor(217, 184, 120);
+          pdf.text(`ENDS ${endStr}`, pageW - margin - 5, y + 11.5, { align: 'right' });
+        }
+        y += 28;
+      }
+
+      // Yogas & Doshas
+      const yogasList = Array.isArray(kundliData.yogas) ? kundliData.yogas : [];
+      const doshasList = Array.isArray(kundliData.doshas) ? kundliData.doshas : [];
+
+      drawSectionLabel(`Auspicious Yogas (${yogasList.length})`);
+      if (yogasList.length === 0) {
+        pdf.setFont('helvetica', 'italic');
+        pdf.setFontSize(9.5);
+        pdf.setTextColor(125, 116, 104);
+        pdf.text('No major yogas flagged in this summary.', margin, y);
+        y += 8;
+      } else {
+        yogasList.forEach((yoga) => {
+          const title = typeof yoga === 'object' ? yoga.name : String(yoga);
+          const desc = typeof yoga === 'object' && yoga.description ? yoga.description : '';
+          const lines = desc ? pdf.splitTextToSize(desc, contentW - 8) : [];
+          const blockH = 8 + lines.length * 4.2;
+          ensureSpace(blockH + 3);
+          pdf.setFillColor(20, 26, 22);
+          pdf.setDrawColor(46, 94, 72);
+          pdf.roundedRect(margin, y, contentW, blockH, 1.5, 1.5, 'FD');
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(9.5);
+          pdf.setTextColor(110, 231, 183);
+          pdf.text(title, margin + 4, y + 5.5);
+          if (lines.length) {
+            pdf.setFont('helvetica', 'normal');
+            pdf.setFontSize(8.5);
+            pdf.setTextColor(183, 174, 160);
+            pdf.text(lines, margin + 4, y + 10);
+          }
+          y += blockH + 3;
+        });
+        y += 4;
+      }
+
+      drawSectionLabel(`Planetary Doshas (${doshasList.length})`);
+      if (doshasList.length === 0) {
+        pdf.setFont('helvetica', 'italic');
+        pdf.setFontSize(9.5);
+        pdf.setTextColor(125, 116, 104);
+        pdf.text('No major doshas detected in this summary.', margin, y);
+        y += 8;
+      } else {
+        doshasList.forEach((dosha) => {
+          const title = typeof dosha === 'object' ? dosha.name : String(dosha);
+          const desc = typeof dosha === 'object' && dosha.description ? dosha.description : '';
+          const lines = desc ? pdf.splitTextToSize(desc, contentW - 8) : [];
+          const blockH = 8 + lines.length * 4.2;
+          ensureSpace(blockH + 3);
+          pdf.setFillColor(29, 21, 22);
+          pdf.setDrawColor(120, 56, 64);
+          pdf.roundedRect(margin, y, contentW, blockH, 1.5, 1.5, 'FD');
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(9.5);
+          pdf.setTextColor(253, 164, 175);
+          pdf.text(title, margin + 4, y + 5.5);
+          if (lines.length) {
+            pdf.setFont('helvetica', 'normal');
+            pdf.setFontSize(8.5);
+            pdf.setTextColor(183, 174, 160);
+            pdf.text(lines, margin + 4, y + 10);
+          }
+          y += blockH + 3;
+        });
+        y += 4;
+      }
+
+      // Planetary Positions Table
+      const planetList = Array.isArray(kundliData.planetaryPositions)
+        ? kundliData.planetaryPositions
+        : [];
+      if (planetList.length > 0) {
+        drawSectionLabel('Planetary Positions');
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8);
+        pdf.setTextColor(125, 116, 104);
+        pdf.text('PLANET', margin + 2, y);
+        pdf.text('SIGN', margin + 52, y);
+        pdf.text('HOUSE', margin + 108, y);
+        pdf.text('LONGITUDE', pageW - margin - 2, y, { align: 'right' });
+        y += 4;
+
+        planetList.forEach((p, idx) => {
+          ensureSpace(8);
+          if (idx % 2 === 0) {
+            pdf.setFillColor(22, 20, 17);
+            pdf.rect(margin, y - 3.5, contentW, 7, 'F');
+          }
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(9.5);
+          pdf.setTextColor(245, 239, 230);
+          pdf.text(String(p.name || '—'), margin + 2, y + 1);
+          pdf.setTextColor(217, 184, 120);
+          pdf.text(String(p.sign || '—'), margin + 52, y + 1);
+          pdf.setTextColor(245, 239, 230);
+          pdf.text(String(p.house ?? '—'), margin + 108, y + 1);
+          pdf.setTextColor(183, 174, 160);
+          const deg = typeof p.degree === 'number' ? `${p.degree.toFixed(2)}°` : '0.00°';
+          pdf.text(deg, pageW - margin - 2, y + 1, { align: 'right' });
+          y += 7;
+        });
+        y += 6;
+      }
+
+      // Houses
+      const houseList = Array.isArray(kundliData.houses) ? kundliData.houses : [];
+      if (houseList.length > 0) {
+        drawSectionLabel('12 Houses');
+        const hColW = (contentW - gap * 2) / 3;
+        const hCardH = 12;
+        houseList.forEach((h, i) => {
+          const col = i % 3;
+          if (col === 0) ensureSpace(hCardH + gap);
+          const hx = margin + col * (hColW + gap);
+          pdf.setFillColor(23, 21, 18);
+          pdf.setDrawColor(50, 44, 36);
+          pdf.roundedRect(hx, y, hColW, hCardH, 1.5, 1.5, 'FD');
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(7.5);
+          pdf.setTextColor(200, 162, 95);
+          pdf.text(`HOUSE ${String(h.number).padStart(2, '0')}`, hx + 3, y + 4.8);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(9);
+          pdf.setTextColor(245, 239, 230);
+          pdf.text(String(h.sign || '—'), hx + 3, y + 9.5);
+          if (col === 2 || i === houseList.length - 1) y += hCardH + gap;
+        });
+        y += 6;
+      }
+
+      // Remedies
+      const remediesList = Array.isArray(kundliData.remedies) ? kundliData.remedies : [];
+      if (remediesList.length > 0) {
+        drawSectionLabel('Recommended Remedies');
+        remediesList.forEach((r, idx) => {
+          const lines = pdf.splitTextToSize(`${idx + 1}. ${String(r)}`, contentW - 8);
+          const blockH = lines.length * 4.5 + 4;
+          ensureSpace(blockH + 3);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(9.5);
+          pdf.setTextColor(232, 224, 212);
+          pdf.text(lines, margin + 2, y + 4);
+          y += blockH;
+        });
+      }
+
+      // Footer on last page
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.5);
+      pdf.setTextColor(110, 102, 92);
+      pdf.text(
+        `Generated by VedaVerse · ${new Date().toLocaleDateString('en-IN')}`,
+        margin,
+        pageH - 8
+      );
+
+      const safeName = (user?.name || 'kundli').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      pdf.save(`vedaverse-kundli-${safeName}.pdf`);
+      toast.success('PDF exported');
+    } catch (err) {
+      console.error('PDF export error:', err);
+      toast.error('Failed to export PDF. Please try again.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  // Share using html-to-image (supports Tailwind v4 oklch()), with native/clipboard fallbacks
+  const handleShare = async () => {
+    if (!kundliData || isSharing) return;
+    setIsSharing(true);
+    const summaryText = buildSummaryText();
 
     try {
-      const element = captureRef.current;
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        backgroundColor: '#0d0c0b',
-        useCORS: true,
-        allowTaint: false,
-        logging: false,
-        windowWidth: document.documentElement.clientWidth,
-      });
-      const imgData = canvas.toDataURL('image/jpeg', 0.96);
-
-      if (format === 'pdf') {
-        const pdf = new jsPDF('p', 'mm', 'a4');
-        const pageWidth = pdf.internal.pageSize.getWidth();
-        const pageHeight = pdf.internal.pageSize.getHeight();
-        const pageHeightPx = Math.floor((pageHeight / pageWidth) * canvas.width);
-
-        let y = 0;
-        while (y < canvas.height) {
-          const sliceHeight = Math.min(pageHeightPx, canvas.height - y);
-          const sliceCanvas = document.createElement('canvas');
-          sliceCanvas.width = canvas.width;
-          sliceCanvas.height = sliceHeight;
-          const ctx = sliceCanvas.getContext('2d');
-          ctx.drawImage(
-            canvas,
-            0,
-            y,
-            canvas.width,
-            sliceHeight,
-            0,
-            0,
-            sliceCanvas.width,
-            sliceCanvas.height
-          );
-          const sliceImg = sliceCanvas.toDataURL('image/jpeg', 0.96);
-          pdf.addImage(sliceImg, 'JPEG', 0, 0, pageWidth, pageHeight);
-          y += sliceHeight;
-          if (y < canvas.height) pdf.addPage();
+      let dataUrl = null;
+      if (captureRef.current) {
+        try {
+          dataUrl = await toJpeg(captureRef.current, {
+            quality: 0.92,
+            pixelRatio: 2,
+            backgroundColor: '#0d0c0b',
+            cacheBust: true,
+          });
+        } catch (imgErr) {
+          console.warn('Image snapshot unavailable, falling back to text share:', imgErr);
         }
-        pdf.save('kundli.pdf');
-        toast.success('PDF exported');
-      } else if (format === 'image') {
-        const res = await fetch(imgData);
+      }
+
+      if (dataUrl) {
+        const res = await fetch(dataUrl);
         const blob = await res.blob();
-        const file = new File([blob], 'kundli.jpg', { type: 'image/jpeg' });
+        const file = new File([blob], 'vedaverse-kundli.jpg', { type: 'image/jpeg' });
 
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'My Kundli',
-            text: 'Sharing my kundli analysis.',
+            title: 'My VedaVerse Kundli',
+            text: summaryText,
           });
-          toast.success('Shared image');
-        } else if (navigator.share) {
-          await navigator.share({
-            title: 'My Kundli',
-            text: 'Sharing my kundli analysis.',
-            url: window.location.href,
-          });
-          toast.success('Shared link');
-        } else {
-          const a = document.createElement('a');
-          a.href = imgData;
-          a.download = 'kundli.jpg';
-          a.click();
-          toast.success('Image downloaded');
+          toast.success('Kundli shared');
+          return;
         }
       }
+
+      if (navigator.share) {
+        await navigator.share({
+          title: 'My VedaVerse Kundli',
+          text: summaryText,
+          url: window.location.href,
+        });
+        toast.success('Kundli shared');
+        return;
+      }
+
+      if (dataUrl) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'vedaverse-kundli.jpg';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        toast.success('Kundli image downloaded');
+        return;
+      }
+
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summaryText);
+        toast.success('Kundli summary copied to clipboard');
+      } else {
+        toast.error('Sharing is not supported on this browser.');
+      }
     } catch (err) {
-      console.error('Export error:', err);
-      toast.error('Failed to export. Please try again.');
+      // User closing the native share sheet is not an error
+      if (err?.name === 'AbortError') return;
+      console.error('Share error:', err);
+      toast.error('Failed to share. Please try again.');
+    } finally {
+      setIsSharing(false);
     }
   };
 
@@ -202,19 +516,29 @@ const KundliView = ({ onEditDetails }) => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => exportKundli('pdf')}
-            className="vv-btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
+            onClick={handleExportPdf}
+            disabled={isExportingPdf}
+            className="vv-btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium disabled:opacity-50 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#c8a25f]" />
-            Export PDF
+            {isExportingPdf ? (
+              <Loader2 className="w-3.5 h-3.5 text-[#c8a25f] animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-[#c8a25f]" />
+            )}
+            {isExportingPdf ? 'Exporting...' : 'Export PDF'}
           </button>
           <button
             type="button"
-            onClick={() => exportKundli('image')}
-            className="vv-btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
+            onClick={handleShare}
+            disabled={isSharing}
+            className="vv-btn-ghost inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium disabled:opacity-50 cursor-pointer"
           >
-            <Share2 className="w-3.5 h-3.5 text-[#c8a25f]" />
-            Share
+            {isSharing ? (
+              <Loader2 className="w-3.5 h-3.5 text-[#c8a25f] animate-spin" />
+            ) : (
+              <Share2 className="w-3.5 h-3.5 text-[#c8a25f]" />
+            )}
+            {isSharing ? 'Preparing...' : 'Share'}
           </button>
         </div>
       </div>
