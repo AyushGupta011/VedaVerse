@@ -13,7 +13,7 @@ const getEffectiveCallRate = (baseRate, mode) => {
   return mode === 'ai-live-video' ? Math.round(safeBase * VIDEO_RATE_MULTIPLIER) : safeBase;
 };
 
-const pickDefaultVoice = (astrologerName = '') => {
+const detectAstrologerGender = (astrologerName = '') => {
   const lower = astrologerName.toLowerCase();
   const femaleMarkers = [
     'priya', 'anjali', 'neha', 'kavita', 'meera', 'sunita', 'pooja',
@@ -26,16 +26,82 @@ const pickDefaultVoice = (astrologerName = '') => {
     'swami', 'shastri', 'kiran', 'dev', 'vivek', 'ramesh', 'mohan',
     'ashok', 'ankit', 'kunal', 'rohit',
   ];
+  if (femaleMarkers.some((m) => lower.includes(m))) return 'female';
+  if (maleMarkers.some((m) => lower.includes(m))) return 'male';
+  return 'female';
+};
+
+const pickDefaultVoice = (astrologerName = '') => {
+  const lower = astrologerName.toLowerCase();
   const hash = [...lower].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  if (femaleMarkers.some((m) => lower.includes(m))) {
-    const pool = ['Kore', 'Aoede', 'Leda', 'Zephyr'];
-    return pool[hash % pool.length];
-  }
-  if (maleMarkers.some((m) => lower.includes(m))) {
+  if (detectAstrologerGender(astrologerName) === 'male') {
     const pool = ['Charon', 'Orus', 'Puck', 'Fenrir'];
     return pool[hash % pool.length];
   }
-  return 'Kore';
+  const pool = ['Kore', 'Aoede', 'Leda', 'Zephyr'];
+  return pool[hash % pool.length];
+};
+
+const pickSimliFaceId = (astrologer) => {
+  const custom = (astrologer?.simliFaceId || '').trim();
+  if (custom) return custom;
+  const gender = detectAstrologerGender(astrologer?.name || '');
+  const genderFace =
+    gender === 'male'
+      ? (process.env.SIMLI_MALE_FACE_ID || '').trim()
+      : (process.env.SIMLI_FEMALE_FACE_ID || '').trim();
+  return genderFace || (process.env.SIMLI_DEFAULT_FACE_ID || '').trim();
+};
+
+const mintSimliAvatarSession = async (astrologer, maxDurationSeconds) => {
+  const simliApiKey = (process.env.SIMLI_API_KEY || '').trim();
+  const hasCustomFace = Boolean((astrologer?.simliFaceId || '').trim());
+  const allowPresetFaces = process.env.SIMLI_USE_PRESET_FACES === 'true';
+
+  // Prefer the astrologer's exact animated DP unless a custom faceId exists or preset faces are explicitly opted into
+  if (!hasCustomFace && !allowPresetFaces) {
+    return { enabled: false, reason: 'animated_dp_default' };
+  }
+
+  const faceId = pickSimliFaceId(astrologer);
+
+  if (!simliApiKey || !faceId) {
+    return { enabled: false, reason: 'not_configured' };
+  }
+
+  try {
+    const res = await axios.post(
+      'https://api.simli.ai/compose/token',
+      {
+        faceId,
+        handleSilence: true,
+        maxSessionLength: Math.max(60, Math.min(maxDurationSeconds, 1800)),
+        maxIdleTime: 180,
+      },
+      {
+        timeout: 12000,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-simli-api-key': simliApiKey,
+        },
+      }
+    );
+    const sessionToken = res?.data?.session_token;
+    if (!sessionToken) {
+      return { enabled: false, reason: 'missing_token' };
+    }
+    return {
+      enabled: true,
+      sessionToken,
+      faceId,
+    };
+  } catch (err) {
+    console.warn(
+      'Simli avatar session unavailable (falling back to portrait mode):',
+      err?.response?.data || err.message
+    );
+    return { enabled: false, reason: 'unavailable' };
+  }
 };
 
 export const startCallController = async (req, res) => {
@@ -130,27 +196,32 @@ export const startCallController = async (req, res) => {
       placeOfBirth: user.placeOfBirth || '',
     };
 
-    // Mint single-use, server-constrained Gemini Live ephemeral token
-    const tokenRes = await axios.post(
-      `${PYTHON_AI_URL}/api/live/token`,
-      {
-        astrologer: {
-          name: astrologer.name,
-          experience: astrologer.experience || 5,
-          specializations: astrologer.specializations || [],
-          expertise: astrologer.expertise || [],
-          aiPersonality: astrologer.aiPersonality || {},
+    // Mint Gemini Live ephemeral token (and Simli WebRTC avatar token for video calls) in parallel
+    const [tokenRes, simli] = await Promise.all([
+      axios.post(
+        `${PYTHON_AI_URL}/api/live/token`,
+        {
+          astrologer: {
+            name: astrologer.name,
+            experience: astrologer.experience || 5,
+            specializations: astrologer.specializations || [],
+            expertise: astrologer.expertise || [],
+            aiPersonality: astrologer.aiPersonality || {},
+          },
+          userDetails,
+          voiceName,
+          maxDurationMinutes: tokenExpireMinutes,
+          enableVideo: isVideo,
         },
-        userDetails,
-        voiceName,
-        maxDurationMinutes: tokenExpireMinutes,
-        enableVideo: isVideo,
-      },
-      {
-        timeout: 15000,
-        headers: { 'X-Internal-Secret': internalSecret },
-      }
-    );
+        {
+          timeout: 15000,
+          headers: { 'X-Internal-Secret': internalSecret },
+        }
+      ),
+      isVideo
+        ? mintSimliAvatarSession(astrologer, tokenExpireMinutes * 60)
+        : Promise.resolve({ enabled: false }),
+    ]);
 
     if (!tokenRes?.data?.ephemeralToken) {
       throw new Error('Failed to obtain ephemeral live token');
@@ -175,6 +246,7 @@ export const startCallController = async (req, res) => {
       mode,
       ratePerMinute: minBalance,
       videoEnabled: Boolean(tokenRes.data.videoEnabled ?? isVideo),
+      simli,
       ephemeralToken: tokenRes.data.ephemeralToken,
       wsUrl: tokenRes.data.wsUrl,
       model: tokenRes.data.model,

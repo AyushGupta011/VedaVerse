@@ -35,6 +35,25 @@ function base64Pcm16ToFloat32(base64) {
   return float32;
 }
 
+// Converts Gemini Live's 24kHz base64 PCM16 mono output into 16kHz PCM16 bytes for Simli avatars
+export function base64Pcm16ResampleToUint8(
+  base64,
+  inputSampleRate = 24000,
+  outputSampleRate = 16000
+) {
+  if (!base64) return new Uint8Array(0);
+  const floatIn = base64Pcm16ToFloat32(base64);
+  if (floatIn.length === 0) return new Uint8Array(0);
+  const floatOut = downsampleLinear(floatIn, inputSampleRate, outputSampleRate);
+  const bytes = new Uint8Array(floatOut.length * 2);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < floatOut.length; i++) {
+    const s = Math.max(-1, Math.min(1, floatOut[i]));
+    view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return bytes;
+}
+
 function downsampleLinear(input, inputRate, outputRate) {
   if (inputRate === outputRate) return input;
   const ratio = inputRate / outputRate;

@@ -10,6 +10,7 @@ const AstrologerCard = ({ astrologer }) => {
   const { user } = useAuth();
   const [isStartingChat, setIsStartingChat] = useState(false);
   const [showCallModal, setShowCallModal] = useState(false);
+  const [callMode, setCallMode] = useState('voice'); // 'voice' | 'video'
   const [imgError, setImgError] = useState(false);
   const navigate = useNavigate();
 
@@ -154,6 +155,7 @@ const AstrologerCard = ({ astrologer }) => {
               navigate('/login');
               return;
             }
+            setCallMode('voice');
             setShowCallModal(true);
           }}
           className="vv-btn-ghost p-2.5 rounded-lg text-[#d9b878] hover:border-[rgba(200,162,95,0.45)] disabled:opacity-40 cursor-pointer"
@@ -165,11 +167,18 @@ const AstrologerCard = ({ astrologer }) => {
         </button>
         <button
           type="button"
-          onClick={() => toast('Video calls are coming soon — try Live Voice Call!')}
-          className="vv-btn-ghost p-2.5 rounded-lg text-[#b7aea0] hover:text-[#d9b878] disabled:opacity-40 cursor-pointer"
-          disabled={!astrologer.isOnline}
-          title="Video call"
-          aria-label="Video call"
+          onClick={() => {
+            if (!user) {
+              navigate('/login');
+              return;
+            }
+            setCallMode('video');
+            setShowCallModal(true);
+          }}
+          className="vv-btn-ghost p-2.5 rounded-lg text-[#d9b878] hover:border-[rgba(200,162,95,0.45)] disabled:opacity-40 cursor-pointer"
+          disabled={!astrologer.isOnline || !astrologer.isAvailable}
+          title="Start live AI video call"
+          aria-label="Start live AI video call"
         >
           <Video className="w-3.5 h-3.5" />
         </button>
@@ -179,6 +188,7 @@ const AstrologerCard = ({ astrologer }) => {
         isOpen={showCallModal}
         onClose={() => setShowCallModal(false)}
         astrologer={astrologer}
+        initialMode={callMode}
       />
     </div>
   );

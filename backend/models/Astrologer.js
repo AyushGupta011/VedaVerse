@@ -19,6 +19,7 @@ const astrologerSchema = new mongoose.Schema({
   pricePerMinute: { type: Number, required: true },
   about: { type: String },
   profileImage: String,
+  simliFaceId: { type: String, default: '' },
   isOnline: { type: Boolean, default: false },
   isAvailable: { type: Boolean, default: true },
   totalConsultations: { type: Number, default: 0 },

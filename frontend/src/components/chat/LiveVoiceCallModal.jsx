@@ -20,10 +20,16 @@ import {
   Loader2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { SimliClient, LogLevel } from 'simli-client';
 import { callsAPI } from '../../utils/api';
 import { useAuth } from '../../utils/auth';
-import { createMicCapture, createLiveAudioPlayer } from '../../utils/liveAudio';
+import {
+  createMicCapture,
+  createLiveAudioPlayer,
+  base64Pcm16ResampleToUint8,
+} from '../../utils/liveAudio';
 import { createVideoCapture, isScreenShareSupported } from '../../utils/liveVideo';
+import AnimatedPortraitStage from './AnimatedPortraitStage';
 
 const VIDEO_RATE_MULTIPLIER = 1.5;
 
@@ -58,6 +64,8 @@ const LiveVoiceCallModal = ({
   const [facingMode, setFacingMode] = useState('user'); // user | environment
   const [isSwitchingVideo, setIsSwitchingVideo] = useState(false);
   const [activeRate, setActiveRate] = useState(defaultRate);
+  const [avatarStatus, setAvatarStatus] = useState('idle'); // idle | connecting | live | fallback
+  const [avatarSpeaking, setAvatarSpeaking] = useState(false);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [isAiEnding, setIsAiEnding] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
@@ -77,6 +85,10 @@ const LiveVoiceCallModal = ({
   const videoRef = useRef(null);
   const previewVideoRef = useRef(null);
   const previewStreamRef = useRef(null);
+  const simliRef = useRef(null);
+  const simliActiveRef = useRef(false);
+  const avatarVideoRef = useRef(null);
+  const avatarAudioRef = useRef(null);
   const playerRef = useRef(null);
   const callIdRef = useRef(null);
   const timerRef = useRef(null);
@@ -163,12 +175,20 @@ const LiveVoiceCallModal = ({
     if (previewVideoRef.current) {
       previewVideoRef.current.srcObject = null;
     }
+    simliActiveRef.current = false;
+    if (simliRef.current) {
+      const client = simliRef.current;
+      simliRef.current = null;
+      client.stop().catch(() => {});
+    }
     if (playerRef.current) {
       playerRef.current.close();
       playerRef.current = null;
     }
     setVideoSource('off');
     setIsSwitchingVideo(false);
+    setAvatarStatus('idle');
+    setAvatarSpeaking(false);
     setIsAiSpeaking(false);
     setIsAiEnding(false);
     setMicLevel(0);
@@ -291,6 +311,72 @@ const LiveVoiceCallModal = ({
     }
     if (typeof sessionData.wallet === 'number') {
       setWalletBalance(sessionData.wallet);
+    }
+
+    // 2b. Start live talking AI avatar over WebRTC when configured for video calls
+    if (isVideoMode) {
+      const simliCfg = sessionData.simli;
+      if (simliCfg?.enabled && simliCfg.sessionToken && avatarVideoRef.current && avatarAudioRef.current) {
+        setAvatarStatus('connecting');
+        const simli = new SimliClient(
+          simliCfg.sessionToken,
+          avatarVideoRef.current,
+          avatarAudioRef.current,
+          null,
+          LogLevel.ERROR,
+          'livekit'
+        );
+        simliRef.current = simli;
+
+        simli.on('start', () => {
+          if (myToken !== sessionTokenRef.current) return;
+          simliActiveRef.current = true;
+          setAvatarStatus('live');
+        });
+        simli.on('speaking', () => {
+          if (myToken === sessionTokenRef.current) setAvatarSpeaking(true);
+        });
+        simli.on('silent', () => {
+          if (myToken === sessionTokenRef.current) setAvatarSpeaking(false);
+        });
+        simli.on('error', (detail) => {
+          if (myToken !== sessionTokenRef.current || endingRef.current) return;
+          console.warn('Avatar stream error, using portrait fallback:', detail);
+          simliActiveRef.current = false;
+          setAvatarSpeaking(false);
+          setAvatarStatus('fallback');
+        });
+        simli.on('startup_error', (msg) => {
+          if (myToken !== sessionTokenRef.current || endingRef.current) return;
+          console.warn('Avatar startup unavailable, using portrait fallback:', msg);
+          simliActiveRef.current = false;
+          setAvatarSpeaking(false);
+          setAvatarStatus('fallback');
+        });
+        simli.on('stop', () => {
+          if (myToken !== sessionTokenRef.current) return;
+          simliActiveRef.current = false;
+          setAvatarSpeaking(false);
+        });
+
+        // Start in background and give it a brief head start so the opening greeting lip-syncs
+        const avatarStartPromise = simli.start().catch((avatarErr) => {
+          if (myToken !== sessionTokenRef.current) return;
+          console.warn('Avatar connection failed, falling back to portrait:', avatarErr?.message || avatarErr);
+          simliActiveRef.current = false;
+          setAvatarStatus('fallback');
+        });
+        await Promise.race([
+          avatarStartPromise,
+          new Promise((resolve) => setTimeout(resolve, 6500)),
+        ]);
+        if (myToken !== sessionTokenRef.current) {
+          simli.stop().catch(() => {});
+          return;
+        }
+      } else {
+        setAvatarStatus('fallback');
+      }
     }
 
     // 3. Capture microphone PCM @ 16kHz (only streams after setupComplete)
@@ -538,7 +624,21 @@ const LiveVoiceCallModal = ({
         for (const part of parts) {
           const audioData = part?.inlineData?.data;
           if (audioData) {
-            playerRef.current?.enqueue(audioData, 24000);
+            if (simliActiveRef.current && simliRef.current) {
+              try {
+                const pcm16k = base64Pcm16ResampleToUint8(audioData, 24000, 16000);
+                if (pcm16k.length > 0) {
+                  simliRef.current.sendAudioData(pcm16k);
+                }
+              } catch (sendErr) {
+                console.warn('Avatar audio feed error, falling back to direct audio:', sendErr);
+                simliActiveRef.current = false;
+                setAvatarStatus('fallback');
+                playerRef.current?.enqueue(audioData, 24000);
+              }
+            } else {
+              playerRef.current?.enqueue(audioData, 24000);
+            }
           }
         }
       }
@@ -553,6 +653,13 @@ const LiveVoiceCallModal = ({
 
       if (sc.interrupted === true) {
         playerRef.current?.clear();
+        if (simliActiveRef.current && simliRef.current) {
+          try {
+            simliRef.current.ClearBuffer();
+          } catch {
+            // ignore if avatar session already closed
+          }
+        }
         turnFinalizedRef.current.astrologer = true;
       }
 
@@ -560,7 +667,11 @@ const LiveVoiceCallModal = ({
         turnFinalizedRef.current.user = true;
         turnFinalizedRef.current.astrologer = true;
         if (aiEndingRef.current && !endingRef.current) {
-          await playerRef.current?.whenIdle();
+          if (simliActiveRef.current) {
+            await new Promise((resolve) => setTimeout(resolve, 2800));
+          } else {
+            await playerRef.current?.whenIdle();
+          }
           if (myToken === sessionTokenRef.current && !endingRef.current) {
             handleEndCall('astrologer');
           }
@@ -731,17 +842,18 @@ const LiveVoiceCallModal = ({
     : null;
   const isLowBalance = remainingSeconds !== null && remainingSeconds <= 60;
 
-  const activeEnergy = isAiSpeaking ? aiLevel : isMuted ? 0 : micLevel;
+  const effectiveAiSpeaking = avatarStatus === 'live' ? avatarSpeaking : isAiSpeaking;
+  const activeEnergy = effectiveAiSpeaking ? (avatarStatus === 'live' ? 0.65 : aiLevel) : isMuted ? 0 : micLevel;
   const estMinutes = elapsed < 5 && transcripts.length === 0 ? 0 : Math.max(1, Math.ceil(elapsed / 60));
   const estCost = estMinutes * rate;
 
   const statusLabel = (() => {
-    if (phase === 'connecting') return 'Connecting...';
+    if (phase === 'connecting') return isVideoMode && avatarStatus === 'connecting' ? 'Starting video...' : 'Connecting...';
     if (phase === 'error') return 'Connection unavailable';
     if (phase === 'ended') return 'Call completed';
     if (isAiEnding) return 'Wrapping up call...';
     if (toolStatus) return toolStatus;
-    if (isAiSpeaking) return 'Speaking';
+    if (effectiveAiSpeaking) return 'Speaking';
     if (isMuted) return 'Microphone muted';
     if (isVideoMode && videoSource === 'screen') return 'Viewing shared screen';
     if (isVideoMode && videoSource === 'camera') return 'Viewing camera';
@@ -907,6 +1019,110 @@ const LiveVoiceCallModal = ({
                   </button>
                 </div>
               </div>
+            ) : isVideoMode ? (
+              <div className="relative z-10 w-full max-w-3xl flex flex-col items-center">
+                <div
+                  className={`relative w-full aspect-[4/3] sm:aspect-video rounded-2xl overflow-hidden bg-[#110f0d] border shadow-2xl transition-colors ${
+                    effectiveAiSpeaking
+                      ? 'border-[rgba(212,176,108,0.65)]'
+                      : 'border-[rgba(200,162,95,0.28)]'
+                  }`}
+                >
+                  {/* Always-mounted WebRTC avatar video & audio targets */}
+                  <video
+                    ref={avatarVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className={`w-full h-full object-cover transition-opacity duration-500 ${
+                      avatarStatus === 'live' ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                  <audio ref={avatarAudioRef} autoPlay playsInline className="hidden" />
+
+                  {/* Audio-reactive animated astrologer DP stage (zero GPU, uses exact DP photo) */}
+                  {avatarStatus !== 'live' && (
+                    <AnimatedPortraitStage
+                      astrologer={astrologer}
+                      imgError={imgError}
+                      onImgError={() => setImgError(true)}
+                      aiLevel={aiLevel}
+                      micLevel={micLevel}
+                      isAiSpeaking={effectiveAiSpeaking}
+                      isAiEnding={isAiEnding}
+                      isConnecting={phase === 'connecting' || avatarStatus === 'connecting'}
+                      isMuted={isMuted}
+                      toolStatus={toolStatus}
+                      statusLabel={statusLabel}
+                    />
+                  )}
+
+                  {/* Bottom-left overlay shown only when external WebRTC avatar stream is live */}
+                  {avatarStatus === 'live' && (
+                    <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="vv-serif text-2xl sm:text-3xl text-[#f5efe6] font-normal tracking-tight truncate">
+                          {astrologer?.name}
+                        </h2>
+                        <div
+                          className={`mt-1.5 inline-flex items-center gap-2 px-3 py-1 rounded-full vv-mono text-[10px] uppercase tracking-[0.14em] border backdrop-blur-md ${
+                            toolStatus || effectiveAiSpeaking || isAiEnding
+                              ? 'bg-[rgba(200,162,95,0.18)] border-[rgba(200,162,95,0.45)] text-[#f0d59c]'
+                              : isMuted
+                              ? 'bg-black/45 border-[rgba(237,227,206,0.18)] text-[#b7aea0]'
+                              : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200'
+                          }`}
+                        >
+                          {toolStatus ? (
+                            <Sparkles className="w-3 h-3 animate-pulse" />
+                          ) : (
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                effectiveAiSpeaking || isAiEnding
+                                  ? 'bg-[#d9b878] animate-pulse'
+                                  : isMuted
+                                  ? 'bg-[#6b6358]'
+                                  : 'bg-emerald-400 animate-pulse'
+                              }`}
+                            />
+                          )}
+                          {statusLabel}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Self-preview PiP inside the video frame */}
+                  {phase === 'active' && videoSource !== 'off' && (
+                    <div className="absolute top-3 right-3 sm:bottom-4 sm:right-4 sm:top-auto z-20 w-28 sm:w-40 aspect-[4/3] rounded-xl overflow-hidden border border-[rgba(200,162,95,0.5)] bg-[#141210] shadow-2xl">
+                      <video
+                        ref={previewVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className={`w-full h-full object-cover ${
+                          videoSource === 'camera' && facingMode === 'user' ? 'scale-x-[-1]' : ''
+                        }`}
+                      />
+                      <div className="absolute inset-x-0 bottom-0 px-2 py-1 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+                        <span className="inline-flex items-center gap-1 vv-mono text-[8px] uppercase tracking-wider text-[#f5efe6]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          {videoSource === 'screen'
+                            ? 'Screen'
+                            : facingMode === 'environment'
+                            ? 'Back Cam'
+                            : 'You'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-[#7d7468] text-center">
+                  <Headphones className="w-3.5 h-3.5 text-[#c8a25f] shrink-0" />
+                  Show your palm, printed Kundli, or share your screen · ₹{rate}/min
+                </p>
+              </div>
             ) : (
               <div className="relative z-10 flex flex-col items-center text-center max-w-md">
                 {/* Reactive Astrolabe Halo */}
@@ -1021,31 +1237,6 @@ const LiveVoiceCallModal = ({
                     ? 'Show your palm, printed Kundli, or share your screen clearly'
                     : 'Use headphones for clearest audio quality'}
                 </p>
-              </div>
-            )}
-
-            {/* Self-preview PiP for Live Video Calls */}
-            {isVideoMode && phase === 'active' && videoSource !== 'off' && (
-              <div className="absolute top-3 right-3 sm:top-auto sm:bottom-5 sm:right-5 z-20 w-36 sm:w-48 aspect-[4/3] rounded-xl overflow-hidden border border-[rgba(200,162,95,0.4)] bg-[#141210] shadow-2xl">
-                <video
-                  ref={previewVideoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className={`w-full h-full object-cover ${
-                    videoSource === 'camera' && facingMode === 'user' ? 'scale-x-[-1]' : ''
-                  }`}
-                />
-                <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 vv-mono text-[9px] uppercase tracking-wider text-[#f5efe6]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    {videoSource === 'screen'
-                      ? 'Sharing Screen'
-                      : facingMode === 'environment'
-                      ? 'Back Camera'
-                      : 'Camera On'}
-                  </span>
-                </div>
               </div>
             )}
           </div>
