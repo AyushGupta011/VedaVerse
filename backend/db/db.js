@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
-import { seedAstrologers } from "../data/astrologersData.js";
+import { seedAstrologers, syncAstrologerImages } from "../data/astrologersData.js";
 import Astrologer from "../models/Astrologer.js";
+import { invalidateCacheByPrefix } from "../utils/redisClient.js";
 // import dotenv from "dotenv";
 // dotenv.config();
 const connectDb = async () => {
@@ -17,7 +18,12 @@ const connectDb = async () => {
       console.log("Seeding astrologers...");
       await seedAstrologers();
     } else {
-      console.log(`Astrologers already exist (${count}). Skipping seeding.`);
+      console.log(`Astrologers already exist (${count}). Syncing profile portraits...`);
+      const updated = await syncAstrologerImages();
+      if (updated > 0) {
+        console.log(`Updated ${updated} astrologer profile portrait(s).`);
+        await invalidateCacheByPrefix("astrologers:");
+      }
     }
     return conn;
   } catch (err) {

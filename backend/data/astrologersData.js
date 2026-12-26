@@ -16,7 +16,7 @@ export async function seedAstrologers() {
         totalRatings: 1250,
         pricePerMinute: 25,
         about: "Expert in Vedic astrology with 15 years of experience in solving love and marriage problems. Specialized in Kundli matching and relationship counseling.",
-        profileImage: "https://i.pravatar.cc/300?img=12",
+        profileImage: "/astrologers/pandit-rajesh-sharma.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 5200,
@@ -37,7 +37,7 @@ export async function seedAstrologers() {
         totalRatings: 980,
         pricePerMinute: 30,
         about: "PhD in Astrology, specializing in career guidance and business predictions. Helped thousands achieve their professional goals.",
-        profileImage: "https://i.pravatar.cc/300?img=47",
+        profileImage: "/astrologers/dr-priya-mehra.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 3800,
@@ -58,7 +58,7 @@ export async function seedAstrologers() {
         totalRatings: 1500,
         pricePerMinute: 28,
         about: "Senior astrologer with expertise in medical astrology and health predictions. Provides effective Vedic remedies.",
-        profileImage: "https://i.pravatar.cc/300?img=33",
+        profileImage: "/astrologers/astrologer-vikram-singh.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 6500,
@@ -79,7 +79,7 @@ export async function seedAstrologers() {
         totalRatings: 750,
         pricePerMinute: 22,
         about: "Intuitive tarot reader specializing in love, career, and financial guidance. Provides clarity through angel cards and crystals.",
-        profileImage: "https://i.pravatar.cc/300?img=45",
+        profileImage: "/astrologers/tarot-master-anjali.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 2100,
@@ -100,7 +100,7 @@ export async function seedAstrologers() {
         totalRatings: 1100,
         pricePerMinute: 26,
         about: "Expert in KP astrology and Prashna Kundali. Specializes in education predictions and marriage timing.",
-        profileImage: "https://i.pravatar.cc/300?img=51",
+        profileImage: "/astrologers/pt-suresh-kumar.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 4800,
@@ -121,7 +121,7 @@ export async function seedAstrologers() {
         totalRatings: 890,
         pricePerMinute: 24,
         about: "Professional numerologist helping businesses and individuals with name corrections and lucky number analysis.",
-        profileImage: "https://i.pravatar.cc/300?img=48",
+        profileImage: "/astrologers/numerologist-kavita-desai.jpg",
         isOnline: false,
         isAvailable: true,
         totalConsultations: 3200,
@@ -142,7 +142,7 @@ export async function seedAstrologers() {
         totalRatings: 1800,
         pricePerMinute: 32,
         about: "Master in Lal Kitab astrology with 22 years of experience. Expert in providing simple yet effective remedies.",
-        profileImage: "https://i.pravatar.cc/300?img=60",
+        profileImage: "/astrologers/acharya-ramesh-joshi.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 7200,
@@ -163,7 +163,7 @@ export async function seedAstrologers() {
         totalRatings: 650,
         pricePerMinute: 20,
         about: "Western astrology expert focusing on career transitions and educational choices. Provides detailed transit analysis.",
-        profileImage: "https://i.pravatar.cc/300?img=44",
+        profileImage: "/astrologers/dr-neha-kapoor.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 2800,
@@ -184,7 +184,7 @@ export async function seedAstrologers() {
         totalRatings: 1300,
         pricePerMinute: 27,
         about: "Combines Vedic astrology with Vastu Shastra for holistic solutions. Expert in family and marriage counseling.",
-        profileImage: "https://i.pravatar.cc/300?img=56",
+        profileImage: "/astrologers/jyotish-acharya-mohan.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 5500,
@@ -205,7 +205,7 @@ export async function seedAstrologers() {
         totalRatings: 580,
         pricePerMinute: 21,
         about: "Spiritual healer and life coach combining tarot reading with Reiki healing for comprehensive guidance.",
-        profileImage: "https://i.pravatar.cc/300?img=49",
+        profileImage: "/astrologers/spiritual-guide-meera.jpg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 1900,
@@ -226,7 +226,7 @@ export async function seedAstrologers() {
         totalRatings: 920,
         pricePerMinute: 29,
         about: "Specialized in financial astrology and stock market predictions. Helped many entrepreneurs succeed in business.",
-        profileImage: "https://i.pravatar.cc/300?img=52",
+        profileImage: "/astrologers/pt-ashok-pandey.jpg",
         isOnline: false,
         isAvailable: true,
         totalConsultations: 4100,
@@ -247,7 +247,7 @@ export async function seedAstrologers() {
         totalRatings: 1050,
         pricePerMinute: 23,
         about: "Relationship expert helping couples overcome challenges. Specializes in love problem solutions and match making.",
-        profileImage: "https://i.pravatar.cc/300?img=43",
+        profileImage: "/astrologers/astro-consultant-divya.svg",
         isOnline: true,
         isAvailable: true,
         totalConsultations: 3600,
@@ -268,7 +268,7 @@ export async function seedAstrologers() {
   totalRatings: 890,
   pricePerMinute: 21,
   about: "Helps individuals heal emotional pain and resolve relationship conflicts with astrological guidance.",
-  profileImage: "https://i.pravatar.cc/300?img=41",
+  profileImage: "/astrologers/love-guru-pooja.jpg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 2800,
@@ -289,7 +289,7 @@ export async function seedAstrologers() {
   totalRatings: 760,
   pricePerMinute: 20,
   about: "Modern relationship coach blending astrology with emotional intelligence.",
-  profileImage: "https://i.pravatar.cc/300?img=42",
+  profileImage: "/astrologers/relationship-coach-riya.svg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 2400,
@@ -310,7 +310,7 @@ export async function seedAstrologers() {
   totalRatings: 1320,
   pricePerMinute: 26,
   about: "Traditional astrologer specializing in marriage and family disputes.",
-  profileImage: "https://i.pravatar.cc/300?img=50",
+  profileImage: "/astrologers/pandit-ankit-mishra.svg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 4100,
@@ -331,7 +331,7 @@ export async function seedAstrologers() {
   totalRatings: 640,
   pricePerMinute: 19,
   about: "Focuses on emotional compatibility and healing broken relationships.",
-  profileImage: "https://i.pravatar.cc/300?img=46",
+  profileImage: "/astrologers/astro-guide-sneha.svg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 1900,
@@ -352,7 +352,7 @@ export async function seedAstrologers() {
   totalRatings: 1010,
   pricePerMinute: 24,
   about: "Helps couples overcome misunderstandings and strengthen married life.",
-  profileImage: "https://i.pravatar.cc/300?img=53",
+  profileImage: "/astrologers/marriage-expert-kunal.svg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 3500,
@@ -373,7 +373,7 @@ export async function seedAstrologers() {
   totalRatings: 520,
   pricePerMinute: 18,
   about: "Helps people understand love destiny and soulmate connections.",
-  profileImage: "https://i.pravatar.cc/300?img=54",
+  profileImage: "/astrologers/love-and-destiny-aarti.svg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 1600,
@@ -394,7 +394,7 @@ export async function seedAstrologers() {
   totalRatings: 870,
   pricePerMinute: 22,
   about: "Balances emotional and astrological counseling for relationship peace.",
-  profileImage: "https://i.pravatar.cc/300?img=55",
+  profileImage: "/astrologers/astro-counselor-mohini.jpg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 3000,
@@ -415,7 +415,7 @@ export async function seedAstrologers() {
   totalRatings: 1480,
   pricePerMinute: 28,
   about: "Expert in resolving marriage delays and doshas using Vedic remedies.",
-  profileImage: "https://i.pravatar.cc/300?img=58",
+  profileImage: "/astrologers/pandit-rohit-shukla.svg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 4700,
@@ -436,7 +436,7 @@ export async function seedAstrologers() {
   totalRatings: 410,
   pricePerMinute: 17,
   about: "Young and intuitive love coach focusing on emotional clarity.",
-  profileImage: "https://i.pravatar.cc/300?img=59",
+  profileImage: "/astrologers/love-coach-nisha.svg",
   isOnline: true,
   isAvailable: true,
   totalConsultations: 1200,
@@ -450,11 +450,48 @@ export async function seedAstrologers() {
 
     ];
        await Astrologer.insertMany(astrologers);
-    console.log('✅ Seeded 12 AI astrologers successfully!');
+    console.log(`✅ Seeded ${astrologers.length} AI astrologers successfully!`);
   } else {
     console.log('✅ AI Astrologers already exist in database');
   }
 } catch (error) {
   console.error('Error seeding astrologers:', error);
 }
+}
+
+
+export const ASTROLOGER_IMAGES = {
+  "Pandit Rajesh Sharma": "/astrologers/pandit-rajesh-sharma.jpg",
+  "Dr. Priya Mehra": "/astrologers/dr-priya-mehra.jpg",
+  "Astrologer Vikram Singh": "/astrologers/astrologer-vikram-singh.jpg",
+  "Tarot Master Anjali": "/astrologers/tarot-master-anjali.jpg",
+  "Pt. Suresh Kumar": "/astrologers/pt-suresh-kumar.jpg",
+  "Numerologist Kavita Desai": "/astrologers/numerologist-kavita-desai.jpg",
+  "Acharya Ramesh Joshi": "/astrologers/acharya-ramesh-joshi.jpg",
+  "Dr. Neha Kapoor": "/astrologers/dr-neha-kapoor.jpg",
+  "Jyotish Acharya Mohan": "/astrologers/jyotish-acharya-mohan.jpg",
+  "Spiritual Guide Meera": "/astrologers/spiritual-guide-meera.jpg",
+  "Pt. Ashok Pandey": "/astrologers/pt-ashok-pandey.jpg",
+  "Astro Consultant Divya": "/astrologers/astro-consultant-divya.svg",
+  "Love Guru Pooja": "/astrologers/love-guru-pooja.jpg",
+  "Relationship Coach Riya": "/astrologers/relationship-coach-riya.svg",
+  "Pandit Ankit Mishra": "/astrologers/pandit-ankit-mishra.svg",
+  "Astro Guide Sneha": "/astrologers/astro-guide-sneha.svg",
+  "Marriage Expert Kunal": "/astrologers/marriage-expert-kunal.svg",
+  "Love & Destiny Aarti": "/astrologers/love-and-destiny-aarti.svg",
+  "Astro Counselor Mohini": "/astrologers/astro-counselor-mohini.jpg",
+  "Pandit Rohit Shukla": "/astrologers/pandit-rohit-shukla.svg",
+  "Love Coach Nisha": "/astrologers/love-coach-nisha.svg"
+};
+
+export async function syncAstrologerImages() {
+  let updated = 0;
+  for (const [name, profileImage] of Object.entries(ASTROLOGER_IMAGES)) {
+    const res = await Astrologer.updateOne(
+      { name, profileImage: { $ne: profileImage } },
+      { $set: { profileImage } }
+    );
+    if (res.modifiedCount > 0) updated += 1;
+  }
+  return updated;
 }
