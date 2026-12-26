@@ -26,6 +26,7 @@
 @layer base {
   html,
   body {
+    color-scheme: dark;
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, User, Phone, Eye, EyeOff, Loader2, ChevronLeft } from 'lucide-react';
@@ -22,6 +22,9 @@ const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname || '/';
+  const googleWrapRef = useRef(null);
+  const googleBtnRef = useRef(null);
+  const googleInitializedRef = useRef(false);
 
   const validateForm = () => {
     const newErrors = {};
@@ -55,24 +58,67 @@ const Login = () => {
   };
 
   useEffect(() => {
-    const btnEl = document.getElementById('googleSignInBtn');
-    if (window.google && btnEl && import.meta.env.VITE_GOOGLE_CLIENT_ID) {
-      window.google.accounts.id.initialize({
-        client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-        callback: async (response) => {
-          const result = await googleLogin(response.credential);
-          if (result.success) navigate('/');
-        },
-      });
+    if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) return;
 
+    let resizeTimer;
+    let pollTimer;
+    let lastRenderedWidth = 0;
+
+    const renderGoogleButton = () => {
+      const btnEl = googleBtnRef.current;
+      const wrapEl = googleWrapRef.current;
+      if (!window.google?.accounts?.id || !btnEl || !wrapEl) return false;
+
+      if (!googleInitializedRef.current) {
+        window.google.accounts.id.initialize({
+          client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+          callback: async (response) => {
+            const result = await googleLogin(response.credential);
+            if (result.success) navigate(from, { replace: true });
+          },
+        });
+        googleInitializedRef.current = true;
+      }
+
+      const availableWidth = Math.floor(wrapEl.clientWidth || 280);
+      const clampedWidth = Math.max(200, Math.min(availableWidth, 360));
+      if (clampedWidth === lastRenderedWidth && btnEl.childElementCount > 0) return true;
+      lastRenderedWidth = clampedWidth;
+
+      btnEl.innerHTML = '';
       window.google.accounts.id.renderButton(btnEl, {
         theme: 'filled_black',
         size: 'large',
-        width: '280',
-        shape: 'rectangular',
+        text: 'continue_with',
+        width: clampedWidth,
+        shape: 'pill',
+        logo_alignment: 'left',
       });
+      return true;
+    };
+
+    if (!renderGoogleButton()) {
+      let attempts = 0;
+      pollTimer = setInterval(() => {
+        attempts += 1;
+        if (renderGoogleButton() || attempts >= 20) {
+          clearInterval(pollTimer);
+        }
+      }, 250);
     }
-  }, [googleLogin, navigate]);
+
+    const handleResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(renderGoogleButton, 180);
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => {
+      clearTimeout(resizeTimer);
+      clearInterval(pollTimer);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [googleLogin, navigate, from]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -169,7 +215,7 @@ const Login = () => {
             transition={{ duration: 0.6, delay: 0.08, ease: ATELIER_EASE }}
             className="lg:col-span-6 flex flex-col"
           >
-            <div className="vv-panel rounded-2xl p-6 sm:p-9 flex-1 flex flex-col justify-center">
+            <div className="vv-panel rounded-2xl p-5 sm:p-9 flex-1 flex flex-col justify-center">
               {/* Mode Switcher */}
               <div className="grid grid-cols-2 p-1 rounded-lg bg-[#110f0d] border border-[rgba(237,227,206,0.08)] mb-7">
                 {[
@@ -331,10 +377,10 @@ const Login = () => {
 
                 {isLogin ? (
                   <div className="flex items-center justify-between pt-1">
-                    <label className="flex items-center gap-2 text-xs text-[#b7aea0] cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs text-[#b7aea0] cursor-pointer select-none">
                       <input
                         type="checkbox"
-                        className="w-3.5 h-3.5 rounded accent-[#d4b06c]"
+                        className="w-3.5 h-3.5 rounded bg-[#1b1916] border border-[rgba(237,227,206,0.2)] accent-[#d4b06c] cursor-pointer"
                       />
                       Remember me
                     </label>
@@ -346,10 +392,10 @@ const Login = () => {
                     </Link>
                   </div>
                 ) : (
-                  <label className="flex items-start gap-2 pt-1 text-xs text-[#b7aea0] cursor-pointer">
+                  <label className="flex items-start gap-2 pt-1 text-xs text-[#b7aea0] cursor-pointer select-none">
                     <input
                       type="checkbox"
-                      className="w-3.5 h-3.5 mt-0.5 rounded accent-[#d4b06c]"
+                      className="w-3.5 h-3.5 mt-0.5 rounded bg-[#1b1916] border border-[rgba(237,227,206,0.2)] accent-[#d4b06c] cursor-pointer"
                     />
                     <span>
                       I agree to the{' '}
@@ -390,8 +436,12 @@ const Login = () => {
               </div>
 
               {/* Google Sign-In */}
-              <div className="flex justify-center">
-                <div id="googleSignInBtn" className="min-h-[40px]" />
+              <div ref={googleWrapRef} className="w-full flex justify-center overflow-hidden">
+                <div
+                  ref={googleBtnRef}
+                  id="googleSignInBtn"
+                  className="min-h-[44px] flex justify-center [color-scheme:dark]"
+                />
               </div>
 
               <p className="mt-6 text-center text-xs text-[#7d7468]">
