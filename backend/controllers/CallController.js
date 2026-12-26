@@ -6,6 +6,12 @@ import Chat from '../models/Chat.js';
 
 const PRESET_VOICES = ['Kore', 'Aoede', 'Leda', 'Zephyr', 'Charon', 'Orus', 'Puck', 'Fenrir'];
 const PYTHON_AI_URL = (process.env.PYTHON_AI_URL || 'http://localhost:8000').replace(/\/$/, '');
+const VIDEO_RATE_MULTIPLIER = 1.5;
+
+const getEffectiveCallRate = (baseRate, mode) => {
+  const safeBase = Math.max(1, Number(baseRate) || 1);
+  return mode === 'ai-live-video' ? Math.round(safeBase * VIDEO_RATE_MULTIPLIER) : safeBase;
+};
 
 const pickDefaultVoice = (astrologerName = '') => {
   const lower = astrologerName.toLowerCase();
@@ -35,6 +41,8 @@ const pickDefaultVoice = (astrologerName = '') => {
 export const startCallController = async (req, res) => {
   try {
     const { astrologerId, chatId } = req.body;
+    const mode = req.body?.mode === 'ai-live-video' ? 'ai-live-video' : 'ai-live-voice';
+    const isVideo = mode === 'ai-live-video';
     const internalSecret = (process.env.INTERNAL_API_SECRET || '').trim();
 
     if (!internalSecret) {
@@ -63,10 +71,11 @@ export const startCallController = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const minBalance = astrologer.pricePerMinute || 1;
+    const baseRate = astrologer.pricePerMinute || 1;
+    const minBalance = getEffectiveCallRate(baseRate, mode);
     if ((user.wallet || 0) < minBalance) {
       return res.status(400).json({
-        message: `Insufficient wallet balance. At least ₹${minBalance} required for 1 minute voice call.`,
+        message: `Insufficient wallet balance. At least ₹${minBalance} required for 1 minute ${isVideo ? 'video' : 'voice'} call.`,
         requiredAmount: minBalance,
         currentBalance: user.wallet || 0,
       });
@@ -83,7 +92,7 @@ export const startCallController = async (req, res) => {
       const ageSeconds = (now - recentActive.startedAt) / 1000;
       if (ageSeconds < 15) {
         return res.status(429).json({
-          message: 'A voice call is already starting. Please wait a moment before starting another.',
+          message: 'A live call is already starting. Please wait a moment before starting another.',
         });
       }
       // Close abandoned session gracefully so one user can hold at most 1 active call
@@ -135,6 +144,7 @@ export const startCallController = async (req, res) => {
         userDetails,
         voiceName,
         maxDurationMinutes: tokenExpireMinutes,
+        enableVideo: isVideo,
       },
       {
         timeout: 15000,
@@ -150,6 +160,8 @@ export const startCallController = async (req, res) => {
       userId: user._id,
       astrologerId: astrologer._id,
       chatId: validChatId,
+      mode,
+      ratePerMinute: minBalance,
       voiceName: PRESET_VOICES.includes(tokenRes.data.voiceName)
         ? tokenRes.data.voiceName
         : voiceName,
@@ -160,6 +172,9 @@ export const startCallController = async (req, res) => {
     return res.status(201).json({
       success: true,
       callId: call._id,
+      mode,
+      ratePerMinute: minBalance,
+      videoEnabled: Boolean(tokenRes.data.videoEnabled ?? isVideo),
       ephemeralToken: tokenRes.data.ephemeralToken,
       wsUrl: tokenRes.data.wsUrl,
       model: tokenRes.data.model,
@@ -170,14 +185,14 @@ export const startCallController = async (req, res) => {
         name: astrologer.name,
         profileImage: astrologer.profileImage,
         specializations: astrologer.specializations || [],
-        pricePerMinute: minBalance,
+        pricePerMinute: baseRate,
       },
       chatHistory,
       wallet: user.wallet,
     });
   } catch (error) {
     console.error('Error in startCallController:', error?.response?.data || error.message);
-    return res.status(500).json({ message: 'Failed to start voice call' });
+    return res.status(500).json({ message: 'Failed to start live call' });
   }
 };
 
@@ -271,7 +286,10 @@ export const endCallController = async (req, res) => {
 
     // Do not charge if the call aborted within 5 seconds before any conversation happened
     const astrologer = await Astrologer.findById(call.astrologerId);
-    const rate = astrologer?.pricePerMinute || 0;
+    const rate =
+      call.ratePerMinute > 0
+        ? call.ratePerMinute
+        : getEffectiveCallRate(astrologer?.pricePerMinute || 0, call.mode);
     const isShortAbort = durationSeconds < 5 && sanitizedTranscripts.length === 0;
     const durationMinutes = isShortAbort ? 0 : Math.max(1, Math.ceil(durationSeconds / 60));
     const computedCost = durationMinutes * rate;
@@ -307,6 +325,8 @@ export const endCallController = async (req, res) => {
     return res.json({
       success: true,
       callId: call._id,
+      mode: call.mode,
+      ratePerMinute: rate,
       endedBy: call.endedBy,
       durationSeconds,
       durationMinutes,

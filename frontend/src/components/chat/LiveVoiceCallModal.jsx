@@ -3,6 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Mic,
   MicOff,
+  Video,
+  VideoOff,
+  SwitchCamera,
+  MonitorUp,
+  MonitorOff,
   PhoneOff,
   MessageSquareText,
   X,
@@ -18,6 +23,9 @@ import toast from 'react-hot-toast';
 import { callsAPI } from '../../utils/api';
 import { useAuth } from '../../utils/auth';
 import { createMicCapture, createLiveAudioPlayer } from '../../utils/liveAudio';
+import { createVideoCapture, isScreenShareSupported } from '../../utils/liveVideo';
+
+const VIDEO_RATE_MULTIPLIER = 1.5;
 
 const formatClock = (secs) => {
   const m = Math.floor(secs / 60);
@@ -25,12 +33,31 @@ const formatClock = (secs) => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 };
 
-const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
+const computeDefaultRate = (baseRate, isVideo) => {
+  const safeBase = Number(baseRate) || 0;
+  if (safeBase <= 0) return 0;
+  return isVideo ? Math.round(safeBase * VIDEO_RATE_MULTIPLIER) : safeBase;
+};
+
+const LiveVoiceCallModal = ({
+  isOpen,
+  onClose,
+  astrologer,
+  chatId = null,
+  initialMode = 'voice',
+}) => {
   const { user, updateProfile } = useAuth();
+  const isVideoMode = initialMode === 'video';
+  const defaultRate = computeDefaultRate(astrologer?.pricePerMinute, isVideoMode);
+  const screenShareAvailable = isScreenShareSupported();
 
   const [phase, setPhase] = useState('connecting'); // connecting | active | error | ended
   const [errorMsg, setErrorMsg] = useState('');
   const [isMuted, setIsMuted] = useState(false);
+  const [videoSource, setVideoSource] = useState('off'); // off | camera | screen
+  const [facingMode, setFacingMode] = useState('user'); // user | environment
+  const [isSwitchingVideo, setIsSwitchingVideo] = useState(false);
+  const [activeRate, setActiveRate] = useState(defaultRate);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [isAiEnding, setIsAiEnding] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
@@ -47,6 +74,9 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
   const wsRef = useRef(null);
   const setupCompleteRef = useRef(false);
   const micRef = useRef(null);
+  const videoRef = useRef(null);
+  const previewVideoRef = useRef(null);
+  const previewStreamRef = useRef(null);
   const playerRef = useRef(null);
   const callIdRef = useRef(null);
   const timerRef = useRef(null);
@@ -69,6 +99,18 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
     transcriptsRef.current = transcripts;
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [transcripts]);
+
+  // Keep self-preview <video> synced whenever the active camera/screen stream changes
+  useEffect(() => {
+    const el = previewVideoRef.current;
+    if (!el) return;
+    if (videoSource !== 'off' && previewStreamRef.current) {
+      el.srcObject = previewStreamRef.current;
+      el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [videoSource, facingMode, phase]);
 
   const appendTranscript = useCallback((role, text) => {
     if (!text) return;
@@ -113,10 +155,20 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
       micRef.current.stop();
       micRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.destroy();
+      videoRef.current = null;
+    }
+    previewStreamRef.current = null;
+    if (previewVideoRef.current) {
+      previewVideoRef.current.srcObject = null;
+    }
     if (playerRef.current) {
       playerRef.current.close();
       playerRef.current = null;
     }
+    setVideoSource('off');
+    setIsSwitchingVideo(false);
     setIsAiSpeaking(false);
     setIsAiEnding(false);
     setMicLevel(0);
@@ -188,6 +240,10 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
     setErrorMsg('');
     setSummary(null);
     setIsMuted(false);
+    setVideoSource('off');
+    setFacingMode('user');
+    setIsSwitchingVideo(false);
+    setActiveRate(defaultRate);
     setIsAiEnding(false);
     setElapsed(0);
     setToolStatus(null);
@@ -210,11 +266,14 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
       const res = await callsAPI.start({
         astrologerId: astrologer._id,
         chatId: chatId || undefined,
+        mode: isVideoMode ? 'ai-live-video' : 'ai-live-voice',
       });
       sessionData = res.data;
     } catch (err) {
       if (myToken !== sessionTokenRef.current) return;
-      const msg = err.response?.data?.message || 'Unable to start voice call right now.';
+      const msg =
+        err.response?.data?.message ||
+        `Unable to start ${isVideoMode ? 'video' : 'voice'} call right now.`;
       setErrorMsg(msg);
       setPhase('error');
       cleanupMediaAndSocket();
@@ -227,6 +286,9 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
     }
 
     callIdRef.current = sessionData.callId;
+    if (typeof sessionData.ratePerMinute === 'number' && sessionData.ratePerMinute > 0) {
+      setActiveRate(sessionData.ratePerMinute);
+    }
     if (typeof sessionData.wallet === 'number') {
       setWalletBalance(sessionData.wallet);
     }
@@ -274,11 +336,56 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
     }
     micRef.current = mic;
 
-    // 4. Connect directly using single-use ephemeral token (zero audio relayed through our servers)
+    // 3b. Prepare camera/screen frame capture for video consultations (downscaled JPEG ~1 fps)
+    if (isVideoMode) {
+      const videoCapture = createVideoCapture({
+        fps: 1,
+        maxSize: 640,
+        quality: 0.72,
+        onFrame: (base64Jpeg) => {
+          if (
+            setupCompleteRef.current &&
+            !aiEndingRef.current &&
+            wsRef.current?.readyState === WebSocket.OPEN
+          ) {
+            wsRef.current.send(
+              JSON.stringify({
+                realtimeInput: {
+                  video: {
+                    data: base64Jpeg,
+                    mimeType: 'image/jpeg',
+                  },
+                },
+              })
+            );
+          }
+        },
+        onStreamChange: ({ stream, source, facingMode: nextFacing, endedByBrowser }) => {
+          if (myToken !== sessionTokenRef.current) return;
+          previewStreamRef.current = stream || null;
+          setVideoSource(source || 'off');
+          if (nextFacing) setFacingMode(nextFacing);
+          if (previewVideoRef.current) {
+            previewVideoRef.current.srcObject = stream || null;
+            if (stream) {
+              previewVideoRef.current.play().catch(() => {});
+            }
+          }
+          if (endedByBrowser) {
+            toast('Screen sharing stopped.');
+          }
+        },
+      });
+      videoRef.current = videoCapture;
+    }
+
+    // 4. Connect directly using single-use ephemeral token (zero audio/video relayed through our servers)
     const token = sessionData.ephemeralToken;
     const baseWsUrl = sessionData.wsUrl;
     if (!token || !baseWsUrl) {
-      setErrorMsg('Voice consultation is temporarily unavailable. Please try again shortly.');
+      setErrorMsg(
+        `${isVideoMode ? 'Video' : 'Voice'} consultation is temporarily unavailable. Please try again shortly.`
+      );
       setPhase('error');
       cleanupMediaAndSocket();
       await finalizeCallOnServer('system');
@@ -336,15 +443,29 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
           role: 'user',
           parts: [
             {
-              text:
-                `The caller${callerName ? ` named ${callerName}` : ''} just connected to a live voice call with you. ` +
-                'Greet them warmly in 1-2 short natural spoken sentences in Hinglish and ask what you can guide them on today.',
+              text: isVideoMode
+                ? `The caller${callerName ? ` named ${callerName}` : ''} just connected to a live video call with you. ` +
+                  'Greet them warmly in 1-2 short natural spoken sentences in Hinglish and let them know they can show their palm, birth chart, or space on camera or share their screen.'
+                : `The caller${callerName ? ` named ${callerName}` : ''} just connected to a live voice call with you. ` +
+                  'Greet them warmly in 1-2 short natural spoken sentences in Hinglish and ask what you can guide them on today.',
             },
           ],
         });
 
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ clientContent: { turns, turnComplete: true } }));
+        }
+
+        // Auto-start camera in video mode (gracefully stays audio-only if denied/unavailable)
+        if (isVideoMode && videoRef.current) {
+          videoRef.current.startCamera('user').catch((camErr) => {
+            if (myToken !== sessionTokenRef.current) return;
+            const msg =
+              camErr?.name === 'NotAllowedError'
+                ? 'Camera blocked — continuing with audio. Allow camera access to show your palm or chart.'
+                : 'No camera detected — continuing with audio. You can still share your screen.';
+            toast(msg);
+          });
         }
         return;
       }
@@ -368,6 +489,7 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
               aiEndingRef.current = true;
               setIsAiEnding(true);
               micRef.current?.setMuted(true);
+              videoRef.current?.setPaused(true);
               setIsMuted(true);
               if (ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
@@ -469,6 +591,8 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
     astrologer?._id,
     chatId,
     user?.wallet,
+    isVideoMode,
+    defaultRate,
     cleanupMediaAndSocket,
     finalizeCallOnServer,
     handleEndCall,
@@ -485,12 +609,12 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
         finalizeCallOnServer('user');
       }
     };
-  }, [isOpen, astrologer?._id]);
+  }, [isOpen, astrologer?._id, isVideoMode]);
 
   // Auto-end gracefully when wallet balance is exhausted
   useEffect(() => {
     if (phase !== 'active' || endingRef.current || autoEndTriggeredRef.current) return;
-    const rate = astrologer?.pricePerMinute || 0;
+    const rate = activeRate || 0;
     if (walletBalance === null || rate <= 0) return;
 
     const maxAffordableMinutes = Math.floor(walletBalance / rate);
@@ -507,7 +631,7 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
       toast('Wallet balance reached — ending consultation.');
       handleEndCall('low_balance');
     }
-  }, [phase, elapsed, walletBalance, astrologer?.pricePerMinute, handleEndCall]);
+  }, [phase, elapsed, walletBalance, activeRate, handleEndCall]);
 
   const handleToggleMute = () => {
     if (aiEndingRef.current) return;
@@ -519,6 +643,56 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
       }
       return next;
     });
+  };
+
+  const handleToggleCamera = async () => {
+    if (!isVideoMode || !videoRef.current || aiEndingRef.current || isSwitchingVideo) return;
+    if (videoSource === 'camera') {
+      videoRef.current.stopVideo();
+      return;
+    }
+    setIsSwitchingVideo(true);
+    try {
+      await videoRef.current.startCamera(facingMode);
+    } catch (err) {
+      toast.error(
+        err?.name === 'NotAllowedError'
+          ? 'Camera permission denied. Enable camera access in browser settings.'
+          : 'Could not start camera.'
+      );
+    } finally {
+      setIsSwitchingVideo(false);
+    }
+  };
+
+  const handleFlipCamera = async () => {
+    if (!isVideoMode || !videoRef.current || videoSource !== 'camera' || aiEndingRef.current || isSwitchingVideo) {
+      return;
+    }
+    setIsSwitchingVideo(true);
+    try {
+      await videoRef.current.flipCamera();
+    } catch {
+      toast.error('Could not switch camera on this device.');
+    } finally {
+      setIsSwitchingVideo(false);
+    }
+  };
+
+  const handleToggleScreenShare = async () => {
+    if (!isVideoMode || !videoRef.current || aiEndingRef.current || isSwitchingVideo) return;
+    if (videoSource === 'screen') {
+      videoRef.current.stopVideo();
+      return;
+    }
+    setIsSwitchingVideo(true);
+    try {
+      await videoRef.current.startScreenShare();
+    } catch (err) {
+      toast.error(err?.message || 'Screen sharing is not available in this browser.');
+    } finally {
+      setIsSwitchingVideo(false);
+    }
   };
 
   const handleSendNote = () => {
@@ -549,7 +723,7 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
 
   if (!isOpen) return null;
 
-  const rate = astrologer?.pricePerMinute || 0;
+  const rate = activeRate || 0;
   const maxAffordableSeconds =
     walletBalance !== null && rate > 0 ? Math.floor(walletBalance / rate) * 60 : Infinity;
   const remainingSeconds = Number.isFinite(maxAffordableSeconds)
@@ -569,6 +743,8 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
     if (toolStatus) return toolStatus;
     if (isAiSpeaking) return 'Speaking';
     if (isMuted) return 'Microphone muted';
+    if (isVideoMode && videoSource === 'screen') return 'Viewing shared screen';
+    if (isVideoMode && videoSource === 'camera') return 'Viewing camera';
     return 'Listening live';
   })();
 
@@ -588,10 +764,15 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
       >
         {/* Top bar */}
         <div className="h-16 px-5 sm:px-8 border-b border-[rgba(237,227,206,0.09)] flex items-center justify-between shrink-0 bg-[#110f0d]/80">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="vv-mono text-[10px] uppercase tracking-[0.16em] px-2.5 py-1 rounded-md bg-[rgba(200,162,95,0.12)] border border-[rgba(200,162,95,0.3)] text-[#d9b878]">
-              Live Consultation
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="vv-mono text-[10px] uppercase tracking-[0.16em] px-2.5 py-1 rounded-md bg-[rgba(200,162,95,0.12)] border border-[rgba(200,162,95,0.3)] text-[#d9b878] whitespace-nowrap">
+              {isVideoMode ? 'Live Video Call' : 'Live Consultation'}
             </span>
+            {rate > 0 && (
+              <span className="hidden sm:inline-flex vv-mono text-[10px] text-[#8f8679]">
+                ₹{rate}/min
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -657,7 +838,9 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
                 <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center mx-auto mb-4">
                   <AlertCircle className="w-6 h-6 text-rose-300" />
                 </div>
-                <h3 className="vv-serif text-2xl text-[#f5efe6] mb-2">Voice Call Unavailable</h3>
+                <h3 className="vv-serif text-2xl text-[#f5efe6] mb-2">
+                  {isVideoMode ? 'Video Call Unavailable' : 'Voice Call Unavailable'}
+                </h3>
                 <p className="text-sm text-[#b7aea0] leading-relaxed mb-6">{errorMsg}</p>
                 <div className="flex gap-2.5 justify-center">
                   <button
@@ -787,7 +970,7 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
                 </h2>
                 {astrologer?.specializations?.length > 0 && (
                   <p className="text-xs text-[#7d7468] capitalize mt-1">
-                    {astrologer.specializations.join(' · ')} · ₹{astrologer.pricePerMinute}/min
+                    {astrologer.specializations.join(' · ')} · ₹{rate}/min
                   </p>
                 )}
 
@@ -834,8 +1017,35 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
 
                 <p className="mt-7 inline-flex items-center gap-1.5 text-[11px] text-[#7d7468]">
                   <Headphones className="w-3.5 h-3.5 text-[#c8a25f]" />
-                  Use headphones for clearest audio quality
+                  {isVideoMode
+                    ? 'Show your palm, printed Kundli, or share your screen clearly'
+                    : 'Use headphones for clearest audio quality'}
                 </p>
+              </div>
+            )}
+
+            {/* Self-preview PiP for Live Video Calls */}
+            {isVideoMode && phase === 'active' && videoSource !== 'off' && (
+              <div className="absolute top-3 right-3 sm:top-auto sm:bottom-5 sm:right-5 z-20 w-36 sm:w-48 aspect-[4/3] rounded-xl overflow-hidden border border-[rgba(200,162,95,0.4)] bg-[#141210] shadow-2xl">
+                <video
+                  ref={previewVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className={`w-full h-full object-cover ${
+                    videoSource === 'camera' && facingMode === 'user' ? 'scale-x-[-1]' : ''
+                  }`}
+                />
+                <div className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 vv-mono text-[9px] uppercase tracking-wider text-[#f5efe6]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    {videoSource === 'screen'
+                      ? 'Sharing Screen'
+                      : facingMode === 'environment'
+                      ? 'Back Camera'
+                      : 'Camera On'}
+                  </span>
+                </div>
               </div>
             )}
           </div>
@@ -915,12 +1125,12 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
 
         {/* Bottom Call Dock */}
         {phase !== 'ended' && (
-          <div className="h-20 px-6 border-t border-[rgba(237,227,206,0.09)] bg-[#110f0d]/95 flex items-center justify-center gap-4 shrink-0">
+          <div className="h-20 px-4 sm:px-6 border-t border-[rgba(237,227,206,0.09)] bg-[#110f0d]/95 flex items-center justify-center gap-3 sm:gap-4 shrink-0">
             <button
               type="button"
               onClick={handleToggleMute}
               disabled={phase !== 'active' || isAiEnding}
-              className={`w-12 h-12 rounded-full border flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer ${
+              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer ${
                 isMuted
                   ? 'bg-[#2a211b] border-amber-500/45 text-amber-300'
                   : 'bg-[#1b1916] border-[rgba(237,227,206,0.14)] text-[#f5efe6] hover:border-[rgba(200,162,95,0.4)]'
@@ -931,11 +1141,71 @@ const LiveVoiceCallModal = ({ isOpen, onClose, astrologer, chatId = null }) => {
               {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
             </button>
 
+            {isVideoMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleCamera}
+                  disabled={phase !== 'active' || isAiEnding || isSwitchingVideo}
+                  className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer ${
+                    videoSource === 'camera'
+                      ? 'bg-[rgba(200,162,95,0.16)] border-[rgba(200,162,95,0.45)] text-[#d9b878]'
+                      : 'bg-[#1b1916] border-[rgba(237,227,206,0.14)] text-[#f5efe6] hover:border-[rgba(200,162,95,0.4)]'
+                  }`}
+                  aria-label={videoSource === 'camera' ? 'Turn off camera' : 'Turn on camera'}
+                  title={videoSource === 'camera' ? 'Turn off camera' : 'Turn on camera'}
+                >
+                  {videoSource === 'camera' ? (
+                    <Video className="w-5 h-5" />
+                  ) : (
+                    <VideoOff className="w-5 h-5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleFlipCamera}
+                  disabled={
+                    phase !== 'active' ||
+                    videoSource !== 'camera' ||
+                    isAiEnding ||
+                    isSwitchingVideo
+                  }
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-full border bg-[#1b1916] border-[rgba(237,227,206,0.14)] text-[#f5efe6] hover:border-[rgba(200,162,95,0.4)] flex items-center justify-center transition-colors disabled:opacity-35 cursor-pointer"
+                  aria-label="Flip camera"
+                  title="Switch front/back camera"
+                >
+                  <SwitchCamera className="w-5 h-5" />
+                </button>
+
+                {screenShareAvailable && (
+                  <button
+                    type="button"
+                    onClick={handleToggleScreenShare}
+                    disabled={phase !== 'active' || isAiEnding || isSwitchingVideo}
+                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer ${
+                      videoSource === 'screen'
+                        ? 'bg-[rgba(200,162,95,0.16)] border-[rgba(200,162,95,0.45)] text-[#d9b878]'
+                        : 'bg-[#1b1916] border-[rgba(237,227,206,0.14)] text-[#f5efe6] hover:border-[rgba(200,162,95,0.4)]'
+                    }`}
+                    aria-label={videoSource === 'screen' ? 'Stop screen share' : 'Share screen'}
+                    title={videoSource === 'screen' ? 'Stop screen share' : 'Share screen'}
+                  >
+                    {videoSource === 'screen' ? (
+                      <MonitorOff className="w-5 h-5" />
+                    ) : (
+                      <MonitorUp className="w-5 h-5" />
+                    )}
+                  </button>
+                )}
+              </>
+            )}
+
             <button
               type="button"
               onClick={() => handleEndCall('user')}
-              className="h-12 px-6 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium inline-flex items-center gap-2 transition-colors shadow-lg cursor-pointer"
-              aria-label="End voice call"
+              className="h-11 sm:h-12 px-5 sm:px-6 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium inline-flex items-center gap-2 transition-colors shadow-lg cursor-pointer"
+              aria-label={isVideoMode ? 'End video call' : 'End voice call'}
             >
               <PhoneOff className="w-4 h-4" />
               <span>End call</span>

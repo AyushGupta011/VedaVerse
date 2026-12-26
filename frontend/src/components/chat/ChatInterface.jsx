@@ -46,6 +46,7 @@ const ChatInterface = () => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [showVoiceCallModal, setShowVoiceCallModal] = useState(false);
+  const [callMode, setCallMode] = useState('voice'); // 'voice' | 'video'
   const [isEndingChat, setIsEndingChat] = useState(false);
   const [sidebarImgError, setSidebarImgError] = useState(false);
 
@@ -822,6 +823,7 @@ const ChatInterface = () => {
               type="button"
               onClick={() => {
                 stopCurrentAudio();
+                setCallMode('voice');
                 setShowVoiceCallModal(true);
               }}
               className="vv-btn-ghost py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 hover:border-[rgba(200,162,95,0.45)] hover:text-[#d9b878] disabled:opacity-40 cursor-pointer"
@@ -832,8 +834,12 @@ const ChatInterface = () => {
             </button>
             <button
               type="button"
-              onClick={() => toast('Video calls are coming soon — try Live Voice Call!')}
-              className="vv-btn-ghost py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              onClick={() => {
+                stopCurrentAudio();
+                setCallMode('video');
+                setShowVoiceCallModal(true);
+              }}
+              className="vv-btn-ghost py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 hover:border-[rgba(200,162,95,0.45)] hover:text-[#d9b878] disabled:opacity-40 cursor-pointer"
               disabled={!astrologer?.isOnline}
             >
               <Video className="w-3.5 h-3.5" />
@@ -931,6 +937,7 @@ const ChatInterface = () => {
               type="button"
               onClick={() => {
                 stopCurrentAudio();
+                setCallMode('voice');
                 setShowVoiceCallModal(true);
               }}
               disabled={!astrologer?.isOnline}
@@ -939,6 +946,22 @@ const ChatInterface = () => {
             >
               <Phone className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Live call</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopCurrentAudio();
+                setCallMode('video');
+                setShowVoiceCallModal(true);
+              }}
+              disabled={!astrologer?.isOnline}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-[#171512] text-[#d9b878] border-[rgba(200,162,95,0.28)] hover:bg-[rgba(200,162,95,0.14)] disabled:opacity-40 transition-colors cursor-pointer"
+              title="Start live video call"
+              aria-label="Start live video call"
+            >
+              <Video className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Video</span>
             </button>
 
             <button
@@ -1321,12 +1344,13 @@ const ChatInterface = () => {
         )}
       </AnimatePresence>
 
-      {/* Live Bidirectional Voice Call Studio (Gemini 4 Live) */}
+      {/* Live Bidirectional Voice & Video Call Studio (Gemini 4 Live) */}
       <LiveVoiceCallModal
         isOpen={showVoiceCallModal}
         onClose={() => setShowVoiceCallModal(false)}
         astrologer={astrologer}
         chatId={chatSession?._id || chatId}
+        initialMode={callMode}
       />
     </div>
   );

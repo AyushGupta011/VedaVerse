@@ -187,7 +187,12 @@ def format_user_details(user_details: Dict) -> str:
         lines.append(f"- Place of Birth: {user_details['placeOfBirth']}")
     return "\n".join(lines)
 
-def build_system_prompt(astrologer: Dict, user_details: Dict, is_live_call: bool = False) -> str:
+def build_system_prompt(
+    astrologer: Dict,
+    user_details: Dict,
+    is_live_call: bool = False,
+    is_video_call: bool = False,
+) -> str:
     name = astrologer.get("name", "VedaVerse Astrologer")
     experience = astrologer.get("experience", 5)
     specializations = ", ".join(astrologer.get("specializations") or ["Vedic astrology"])
@@ -208,6 +213,15 @@ def build_system_prompt(astrologer: Dict, user_details: Dict, is_live_call: bool
         else "The caller has NOT provided complete birth details yet. Politely ask for their date of birth, time of birth, and place of birth when needed for chart readings."
     )
 
+    video_extra = (
+        "\nLIVE VIDEO VISION INSTRUCTIONS:\n"
+        "- The caller can show you their camera feed (palm lines, handwritten or printed Kundli, face, or a room for Vastu) or share their screen.\n"
+        "- Ground visual observations ONLY in what is genuinely clear in the frames. If lighting, focus, angle, or motion makes a palm line or chart label unclear, politely ask them to hold steady, move closer, or improve lighting — never invent unseen details.\n"
+        "- When the caller shares something new on camera or screen, acknowledge it naturally in 1 to 3 short spoken sentences and tie it back to their chart guidance.\n"
+        if is_video_call
+        else ""
+    )
+
     call_extra = (
         "\nLIVE VOICE CALL INSTRUCTIONS:\n"
         "- This is a live two-way phone conversation. Respond quickly in 1 to 3 short, warm, conversational sentences.\n"
@@ -215,6 +229,7 @@ def build_system_prompt(astrologer: Dict, user_details: Dict, is_live_call: bool
         "- Pause naturally so the caller can speak or interrupt you.\n"
         "- When the caller asks about planetary placements, doshas (like Manglik or Sade Sati), career houses, health, or Vedic remedies, call `lookup_astrology_knowledge` to ground your reading if available.\n"
         "- When the caller clearly says goodbye, asks to end the call, or thanks you to wrap up, speak a brief warm farewell blessing and call `end_call`. Never call `end_call` mid-conversation.\n"
+        + video_extra
         if is_live_call
         else "\n4. Keep responses 2-3 sentences max so it sounds natural when spoken aloud.\n5. Do not use asterisks (*), hashtags (#), or emojis as they don't translate well to voice.\n"
     )
@@ -330,6 +345,7 @@ class LiveTokenRequest(BaseModel):
     userDetails: Optional[Dict] = None
     voiceName: Optional[str] = None
     maxDurationMinutes: Optional[int] = 30
+    enableVideo: Optional[bool] = False
 
 class LiveRagRequest(BaseModel):
     query: str
@@ -395,9 +411,37 @@ def create_live_ephemeral_token(request: LiveTokenRequest):
 
     # Cap token lifetime tightly to caller's affordable minutes (min 2, max 30)
     expire_minutes = max(2, min(int(request.maxDurationMinutes or 30), 30))
+    enable_video = bool(request.enableVideo)
     now = datetime.datetime.now(tz=datetime.timezone.utc)
-    system_prompt = build_system_prompt(astrologer, user_details, is_live_call=True)
+    system_prompt = build_system_prompt(
+        astrologer,
+        user_details,
+        is_live_call=True,
+        is_video_call=enable_video,
+    )
     tools = build_live_tools_list()
+
+    live_connect_config = {
+        "session_resumption": {},
+        "response_modalities": ["AUDIO"],
+        "system_instruction": {"parts": [{"text": system_prompt}]},
+        "speech_config": {
+            "voice_config": {
+                "prebuilt_voice_config": {"voice_name": voice_name}
+            }
+        },
+        "input_audio_transcription": {},
+        "output_audio_transcription": {},
+        "tools": tools,
+    }
+
+    if enable_video:
+        # Required to exceed Gemini 4 Live's 2-minute uncompressed audio+video limit
+        live_connect_config["context_window_compression"] = {"sliding_window": {}}
+        live_connect_config["realtime_input_config"] = {
+            "turn_coverage": "TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO"
+        }
+        live_connect_config["proactivity"] = {"proactive_video": True}
 
     try:
         token = ai_client.auth_tokens.create(
@@ -407,19 +451,7 @@ def create_live_ephemeral_token(request: LiveTokenRequest):
                 "new_session_expire_time": now + datetime.timedelta(minutes=1),
                 "live_connect_constraints": {
                     "model": LIVE_MODEL,
-                    "config": {
-                        "session_resumption": {},
-                        "response_modalities": ["AUDIO"],
-                        "system_instruction": {"parts": [{"text": system_prompt}]},
-                        "speech_config": {
-                            "voice_config": {
-                                "prebuilt_voice_config": {"voice_name": voice_name}
-                            }
-                        },
-                        "input_audio_transcription": {},
-                        "output_audio_transcription": {},
-                        "tools": tools,
-                    },
+                    "config": live_connect_config,
                 },
             }
         )
@@ -433,6 +465,7 @@ def create_live_ephemeral_token(request: LiveTokenRequest):
             "wsUrl": "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
             "model": LIVE_MODEL,
             "voiceName": voice_name,
+            "videoEnabled": enable_video,
             "expiresInSeconds": expire_minutes * 60,
         }
     except Exception as e:

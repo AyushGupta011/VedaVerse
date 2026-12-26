@@ -39,8 +39,12 @@ const callSessionSchema = new mongoose.Schema(
     },
     mode: {
       type: String,
-      enum: ['ai-live-voice'],
+      enum: ['ai-live-voice', 'ai-live-video'],
       default: 'ai-live-voice',
+    },
+    ratePerMinute: {
+      type: Number,
+      default: 0,
     },
     voiceName: {
       type: String,
